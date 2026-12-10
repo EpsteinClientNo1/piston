@@ -1,7 +1,7 @@
 /* App shell: header, sidebar, stage, popovers, toasts and every data-act handler. */
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { S, go as push, back, forward } from './state.js';
-import { $, $$, esc } from './lib/util.js';
+import { $, $$, esc, inTauri } from './lib/util.js';
 import { ic, ibtn, tabs, anonAvatar } from './ui/kit.js';
 import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
@@ -81,6 +81,7 @@ function openPop(el, anchor) {
 const OPENABLE = /^(steam:\/\/|https:\/\/(store\.steampowered\.com|steamcommunity\.com|help\.steampowered\.com)\/)/;
 async function openExternal(url) {
   if (!OPENABLE.test(url)) return;
+  if (!inTauri()) { window.open(url, '_blank', 'noopener'); return; }
   try { await openUrl(url); } catch (e) {
     const why = String((e && e.message) || e).slice(0, 140);
     toast('Could not open that link', url.startsWith('steam://') ? 'Is Steam installed on this device? ' + why : why);

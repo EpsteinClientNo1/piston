@@ -8,10 +8,12 @@ A streamlined desktop client for Steam, built with [Tauri 2](https://tauri.app) 
 npm install
 npm run app        # desktop window with hot reload (needs Rust and the Tauri prerequisites)
 npm run app:build  # installers
-npm run dev        # the UI alone in a browser (no Steam data: that comes through Rust)
+npm run dev        # the UI alone in a browser at http://localhost:1420, live Steam data through the Vite dev server
 ```
 
 Linux needs `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libssl-dev` and `librsvg2-dev`. See the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for other systems.
+
+In the browser, `npm run dev` skips Rust: the same three Steam calls go through a Vite proxy (`vite.config.js`), links open in new tabs and `steam://` links need a protocol handler. Use `npm run app` for the real thing.
 
 ## Layout
 

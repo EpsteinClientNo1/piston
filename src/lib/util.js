@@ -18,3 +18,6 @@ export function dateLabel(epochSeconds) {
   if (days === 1) return 'Yesterday';
   return d.toLocaleDateString('en-US', d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
+
+/* true inside the Tauri window; false when the UI runs in a plain browser (npm run dev) */
+export const inTauri = () => typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__;
