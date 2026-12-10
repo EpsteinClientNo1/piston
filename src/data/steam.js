@@ -30,7 +30,7 @@ const DEV = {
 };
 const ipc = (cmd, args) => (inTauri() ? invoke(cmd, args) : DEV[cmd](args || {}));
 
-const ASSET = app => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${app}`;
+export const ASSET = app => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${app}`;
 
 /* ---------- raw HTML from the store API -> plain structures ---------- */
 const doc = html => new DOMParser().parseFromString(`<body>${html || ''}</body>`, 'text/html').body;

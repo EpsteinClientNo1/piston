@@ -317,3 +317,4 @@ button{font:inherit;color:inherit}
   .fside{position:fixed;right:0;top:var(--header-h,56px);bottom:0;width:264px;z-index:30;background:var(--dock-fill);border-left:1px solid var(--stroke-card);box-shadow:var(--shadow-stage)}
   .app.friends-open .scrim-r{display:block;position:fixed;inset:var(--header-h,56px) 0 0 0;z-index:25;background:rgba(0,0,0,.5)}
 }
+.me-img{background-size:cover;background-position:center}
