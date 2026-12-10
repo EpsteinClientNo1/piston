@@ -1,0 +1,198 @@
+/* App shell: header, sidebar, stage, popovers, toasts and every data-act handler. */
+import { openUrl } from '@tauri-apps/plugin-opener';
+import { S, go as push, back, forward } from './state.js';
+import { $, $$, esc } from './lib/util.js';
+import { ic, ibtn, tabs, anonAvatar } from './ui/kit.js';
+import { add, toggleFav, touch, remove } from './data/library.js';
+import { retry } from './data/steam.js';
+import { dl, pct } from './data/downloads.js';
+import { library } from './views/library.js';
+import { store } from './views/store.js';
+import { downloads } from './views/downloads.js';
+import { gm } from './data/model.js';
+
+const E = window.EnigmaDS;
+const VIEWS = { library, store, downloads };
+const NAV = [['library', 'Library'], ['store', 'Store'], ['downloads', 'Downloads']];
+
+/* ------------------------------------------------------------ rendering */
+let token = 0, scheduled = 0;
+
+function mount(root) {
+  root.querySelectorAll('[data-ds]').forEach(el => {
+    try { el.replaceWith(E[el.dataset.ds](JSON.parse(el.dataset.o || '{}'))); } catch { el.remove(); }
+  });
+}
+
+export function render({ keepScroll = false } = {}) {
+  const view = VIEWS[S.view], st = $('#stage'), top = st.scrollTop;
+  $('#side').innerHTML = view.side();
+  st.classList.toggle('spec-on', !!S.spec);
+  st.innerHTML = `<div class="sheet">${view.stage()}</div>`;
+  mount(st); mount($('#side'));
+  $('#nav').innerHTML = tabs(NAV, S.view, 'nav', false);
+  if (keepScroll) st.scrollTop = top;
+  syncDl();
+  /* start whatever data this view needs; re-render (debounced, scroll kept) as it arrives */
+  const my = ++token;
+  for (const p of [view.load ? view.load() : []].flat(2).filter(Boolean)) {
+    Promise.resolve(p).then(() => { if (my === token) schedule(); }, () => {});
+  }
+}
+function schedule() {
+  if (scheduled) return;
+  scheduled = setTimeout(() => { scheduled = 0; render({ keepScroll: true }); }, 60);
+}
+/* a navigation render must not be undone by a late data render from the previous screen */
+function navigate(patch) {
+  if (window.innerWidth <= 760) $('#app').classList.remove('side-open');
+  push(patch); render(); $('#stage').scrollTop = 0; closePop();
+}
+
+function syncDl() {
+  const a = dl.active, pill = $('#dlpill');
+  pill.hidden = !a;
+  $('.sep').hidden = !a;
+  if (a) {
+    $('.js-pct', pill).textContent = pct(a);
+    $('.js-bar', pill).style.width = pct(a) + '%';
+    $('.dl-name', pill).textContent = gm(a.app).title;
+  }
+}
+
+/* ------------------------------------------------------------ toasts and popovers */
+function toast(title, text) {
+  const t = E.Toast({ title, text, tone: 'neutral' });
+  $('.toasts').append(t);
+  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3200);
+}
+let pop = null;
+const closePop = () => { if (pop) { pop.remove(); pop = null; } };
+function openPop(el, anchor) {
+  closePop(); pop = document.createElement('div'); pop.className = 'pop'; pop.append(el); document.body.append(pop);
+  const r = anchor.getBoundingClientRect(), w = pop.offsetWidth;
+  pop.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  pop.style.top = (r.bottom + 6) + 'px';
+}
+
+/* Only these destinations may be opened from the UI; the Tauri capability enforces the same list. */
+const OPENABLE = /^(steam:\/\/|https:\/\/(store\.steampowered\.com|steamcommunity\.com|help\.steampowered\.com)\/)/;
+async function openExternal(url) {
+  if (!OPENABLE.test(url)) return;
+  try { await openUrl(url); } catch (e) {
+    const why = String((e && e.message) || e).slice(0, 140);
+    toast('Could not open that link', url.startsWith('steam://') ? 'Is Steam installed on this device? ' + why : why);
+  }
+}
+
+/* ------------------------------------------------------------ actions */
+const mslide = i => { const m = $('#mscroll'); if (!m) return; const k = Math.max(0, Math.min(m.children.length - 1, +i)); m.scrollTo({ left: k * m.clientWidth, behavior: 'smooth' }); };
+
+const ACT = {
+  menu: () => $('#app').classList.toggle('side-open'),
+  nav: v => navigate({ view: v, game: null, app: null, storeSec: null }),
+  set: id => navigate({ view: 'library', set: id, game: null }),
+  game: id => { touch(id); navigate({ view: 'library', game: +id, gtab: 'overview' }); },
+  gtab: t => { S.gtab = t; render(); },
+  back: () => { if (back()) render(); },
+  fwd: () => { if (forward()) render(); },
+  play: id => { touch(id); openExternal(`steam://rungameid/${+id}`); toast('Handing ' + esc(gm(id).title) + ' to Steam', 'Steam launches the game'); },
+  fav: id => { const on = toggleFav(id); render({ keepScroll: true }); toast(on ? 'Added to favourites' : 'Removed from favourites', gm(id).title); },
+  libadd: id => { add(id); render({ keepScroll: true }); toast('Added to library', gm(id).title); },
+  retry: () => { retry(); render(); },
+  sapp: id => navigate({ view: 'store', app: +id }),
+  storesec: id => {
+    if (S.app || S.view !== 'store') navigate({ view: 'store', app: null, storeSec: id });
+    else S.storeSec = id;
+    render({ keepScroll: true });
+    const t = $('#sec-' + id); if (t) $('#stage').scrollTo({ top: Math.max(0, t.offsetTop - 70), behavior: 'smooth' });
+  },
+  spec: () => { S.spec = !S.spec; render({ keepScroll: true }); },
+  mslide, mnav: d => { const m = $('#mscroll'); if (m) mslide(Math.round(m.scrollLeft / m.clientWidth) + +d); },
+  aboutmore: (a, el) => { const box = el.closest('.about-wrap').querySelector('.about'); el.textContent = box.classList.toggle('open') ? 'Show less' : 'Read more'; },
+  open: url => openExternal(url),
+  search: () => openSearch(),
+  more: (id, el) => {
+    const g = gm(id);
+    openPop(E.Menu({
+      sections: [
+        { items: [
+          { label: 'Open store page', icon: 'square-plus', onSelect: () => ACT.sapp(id) },
+          { label: 'Show in Steam library', icon: 'folder-open', onSelect: () => openExternal(`steam://nav/games/details/${+id}`) },
+          { label: 'Community hub', icon: 'circle-help', onSelect: () => openExternal(`https://steamcommunity.com/app/${+id}`) },
+        ] },
+        { items: [{ label: 'Remove from library', icon: 'trash-2', danger: true, onSelect: () => { remove(id); if (S.game === +id) { S.game = null; } render({ keepScroll: true }); toast('Removed from library', g.title); } }] },
+      ],
+      onSelect: closePop, onClose: closePop,
+    }), el);
+  },
+  account: (a, el) => {
+    const web = (label, icon, url) => ({ label, icon, onSelect: () => openExternal(url) });
+    openPop(E.Menu({
+      sections: [{ label: 'Opens on the web', items: [
+        web('Account details', 'user-round', 'https://store.steampowered.com/account/'),
+        web('Purchase history', 'history', 'https://store.steampowered.com/account/history/'),
+        web('Support and refunds', 'circle-help', 'https://help.steampowered.com/'),
+      ] }],
+      onSelect: closePop, onClose: closePop,
+    }), el);
+  },
+  notes: (a, el) => {
+    const n = document.createElement('div'); n.className = 'card notes';
+    n.innerHTML = `<div class="hd"><span class="t3">Notifications</span></div><div class="none"><div class="t3">You’re all caught up</div><div class="cap" style="margin-top:4px">Update and download alerts will show here.</div></div>`;
+    openPop(n, el);
+  },
+  toast: k => toast(k, ''),
+};
+
+/* search starts collapsed to an icon, expands on click or Ctrl+K, and folds back when empty */
+function openSearch() { $('#srch').classList.add('open'); $('#q').focus(); }
+function closeSearch() { if ($('#q').value) return; $('#srch').classList.remove('open'); }
+
+export function boot() {
+  $('#app').insertAdjacentHTML('beforeend', '<div class="scrim" data-act="menu"></div>');
+  $('#topbar').innerHTML = `<div class="tb-l">${ibtn('LayoutAlignLeftIcon', 'Menu', 'menu').replace('eg-iconbtn', 'eg-iconbtn menu-btn')}${ibtn('ArrowLeft01Icon', 'Back', 'back')}${ibtn('ArrowRight01Icon', 'Forward', 'fwd')}
+      <div class="srch" id="srch">${ibtn('Search01Icon', 'Search your library', 'search')}
+        <div class="eg-search"><div class="eg-search__pill">${ic('Search01Icon')}<input id="q" class="eg-search__input" type="search" placeholder="Search your library" aria-label="Search your library"></div></div></div></div>
+    <nav class="tb-c" id="nav" aria-label="Main"></nav>
+    <div class="tb-r">
+      <button class="eg-btn eg-btn--raised dl-pill" type="button" id="dlpill" data-act="nav" data-arg="downloads" hidden><span class="eg-label dl-name"></span><span class="pct"><span class="cap"><span class="js-pct">0</span>%</span><span class="bar"><i class="js-bar" style="width:0%"></i></span></span></button>
+      <span class="sep" hidden></span>
+      <span class="notif">${ibtn('Notification01Icon', 'Notifications', 'notes')}</span>
+      <button class="me-btn" type="button" data-act="account" aria-label="Account" title="Account">${anonAvatar()}</button>
+    </div>`;
+
+  document.addEventListener('click', e => {
+    if (pop && !pop.contains(e.target) && !e.target.closest('[data-act=more],[data-act=account],[data-act=notes]')) closePop();
+    const a = e.target.closest('[data-act]'); if (!a) return;
+    if (pop && pop.contains(a)) return;
+    e.stopPropagation(); const f = ACT[a.dataset.act]; if (f) f(a.dataset.arg, a, e);
+  });
+  $('#stage').addEventListener('scroll', e => { const b = e.target.querySelector('.gband'); if (b) b.style.setProperty('--py', Math.min(e.target.scrollTop, 420) * 0.35 + 'px'); }, { passive: true });
+  document.addEventListener('scroll', e => {
+    const m = e.target; if (!m || m.id !== 'mscroll') return;
+    const k = Math.round(m.scrollLeft / m.clientWidth);
+    $$('.mthumb').forEach((th, i) => th.classList.toggle('on', i === k));
+    const c = $('#mcount'); if (c) c.textContent = (k + 1) + ' / ' + m.children.length;
+  }, true);
+  /* a library logo that is missing on Steam's CDN falls back to the title */
+  document.addEventListener('error', e => {
+    const img = e.target; if (!img || !img.matches || !img.matches('img.glogo')) return;
+    img.hidden = true; const fb = img.parentElement.querySelector('.glogo-fb'); if (fb) fb.hidden = false;
+    const vh = img.parentElement.querySelector('.vh'); if (vh) vh.remove();
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('.media') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); ACT.mnav(e.key === 'ArrowLeft' ? -1 : 1); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
+    if (e.key === 'Escape') closePop();
+  });
+  const q = $('#q');
+  q.addEventListener('blur', closeSearch);
+  q.addEventListener('keydown', e => { if (e.key === 'Escape') { if (q.value) { q.value = ''; S.q = ''; render(); } q.blur(); closeSearch(); } });
+  q.addEventListener('input', e => {
+    S.q = e.target.value.trim();
+    if (S.view !== 'library' || S.game) Object.assign(S, { view: 'library', game: null });
+    render();
+  });
+  render();
+}

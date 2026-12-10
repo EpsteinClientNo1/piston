@@ -1,0 +1,2936 @@
+/* Enigma Quiet UI - component rules. Every value is a token.
+   Derived from Enigma Ghost UI; the Quiet layer at the end flattens it. */
+
+/* Borders are structural here: a 40px control carries a 2px edge and must
+   still measure 40px. Scoped to the namespace. */
+[class^="eg-"],
+[class*=" eg-"] { box-sizing: border-box; }
+
+.eg-icon { display: block; flex: none; color: var(--ink-secondary); }
+
+button[class^="eg-"]:focus-visible,
+button[class*=" eg-"]:focus-visible,
+[class^="eg-"][role="separator"]:focus-visible {
+  outline: var(--stroke-w) solid var(--ink-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class^="eg-"], [class*=" eg-"] {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    /* Run once and hold the last frame; an infinite 0.01ms loop flickers. */
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* ============================================================ UI size */
+/* Three sizes, a notch apart: default (the Figma geometry, 40px controls),
+   mini (34px) and nano (28px). Set data-size="mini" or "nano" on any
+   container, the way data-theme works; nothing inside needs to know.
+   - Geometry scales by --ui-scale: 1, 0.85, 0.7. Size tokens are restated
+     per size, rounded to whole or half pixels; the stylesheet's own
+     dimensions multiply by the factor.
+   - Strokes step down with it: 2px edges become 1.5px and 1px (--ui-stroke
+     1, 0.75, 0.5, never under 1px), so a 28px button never wears a 2px rim.
+     Hairlines stay 1px; blurs and shadows stay as drawn.
+   - Type steps on whole pixels with a 10px floor (numerals 9px):
+     default 16/14/12/11, mini 14/12/11/10, nano 12/11/10/10. */
+:root {
+  --ui-scale: 1;
+  --ui-stroke: 1;
+  --fs-16: 16px;
+  --fs-14: 14px;
+  --fs-12: 12px;
+  --fs-11: 11px;
+  --fs-10: 10px;
+  --fs-9: 9px;
+}
+/* Restated in full so a default region nested in a smaller one resets. */
+[data-size="default"] {
+  --ui-scale: 1;
+  --ui-stroke: 1;
+  --fs-16: 16px;
+  --fs-14: 14px;
+  --fs-12: 12px;
+  --fs-11: 11px;
+  --fs-10: 10px;
+  --fs-9: 9px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-4-5: 18px;
+  --radius-control: 20px;
+  --radius-panel: 16px;
+  --radius-node: 20px;
+  --radius-section: 12px;
+  --radius-field: 10px;
+  --radius-mark: 4px;
+  --control-h: 40px;
+  --input-h: 54px;
+  --header-h: 56px;
+  --sidebar-w: 500px;
+  --navrail-w: 64px;
+  --scenebar-h: 44px;
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+  --icon-btn: 32px;
+  --stroke-w: 1px;
+  --stroke-w-hover: 1px;
+  --node-w: 440px;
+  --node-header-h: 56px;
+  --handle: 16px;
+  --handle-border: 3px;
+  --socket: 12px;
+  --field-h: 44px;
+  --mark: 20px;
+  --switch-w: 44px;
+  --switch-h: 24px;
+  --track-h: 1.5px;
+  --rail-peak: 3px;
+  --avatar-sm: 24px;
+  --avatar-md: 32px;
+  --avatar-lg: 40px;
+  --dialog-w: 480px;
+  --toast-w: 360px;
+}
+[data-size="mini"] {
+  --ui-scale: 0.85;
+  --ui-stroke: 0.75;
+  --fs-16: 14px;
+  --fs-14: 12px;
+  --fs-12: 11px;
+  --fs-11: 10px;
+  --fs-10: 10px;
+  --fs-9: 9px;
+  --space-1: 3.5px;
+  --space-1-5: 5px;
+  --space-2: 7px;
+  --space-3: 10px;
+  --space-4: 14px;
+  --space-6: 20px;
+  --space-4-5: 15px;
+  --radius-control: 17px;
+  --radius-panel: 13.5px;
+  --radius-node: 17px;
+  --radius-section: 10px;
+  --radius-field: 8.5px;
+  --radius-mark: 3.5px;
+  --control-h: 34px;
+  --input-h: 46px;
+  --header-h: 48px;
+  --sidebar-w: 425px;
+  --navrail-w: 54px;
+  --scenebar-h: 37px;
+  --icon-sm: 14px;
+  --icon-md: 17px;
+  --icon-lg: 20px;
+  --icon-btn: 27px;
+  --stroke-w: 1px;
+  --stroke-w-hover: 1px;
+  --node-w: 374px;
+  --node-header-h: 48px;
+  --handle: 14px;
+  --handle-border: 2.5px;
+  --socket: 10px;
+  --field-h: 37px;
+  --mark: 17px;
+  --switch-w: 37px;
+  --switch-h: 20px;
+  --track-h: 1px;
+  --rail-peak: 2.5px;
+  --avatar-sm: 20px;
+  --avatar-md: 27px;
+  --avatar-lg: 34px;
+  --dialog-w: 408px;
+  --toast-w: 306px;
+}
+[data-size="nano"] {
+  --ui-scale: 0.7;
+  --ui-stroke: 0.5;
+  --fs-16: 12px;
+  --fs-14: 11px;
+  --fs-12: 10px;
+  --fs-11: 10px;
+  --fs-10: 10px;
+  --fs-9: 9px;
+  --space-1: 3px;
+  --space-1-5: 4px;
+  --space-2: 5.5px;
+  --space-3: 8px;
+  --space-4: 11px;
+  --space-6: 17px;
+  --space-4-5: 13px;
+  --radius-control: 14px;
+  --radius-panel: 11px;
+  --radius-node: 14px;
+  --radius-section: 8.5px;
+  --radius-field: 7px;
+  --radius-mark: 3px;
+  --control-h: 28px;
+  --input-h: 38px;
+  --header-h: 39px;
+  --sidebar-w: 350px;
+  --navrail-w: 45px;
+  --scenebar-h: 31px;
+  --icon-sm: 11px;
+  --icon-md: 14px;
+  --icon-lg: 17px;
+  --icon-btn: 22px;
+  --stroke-w: 1px;
+  --stroke-w-hover: 1px;
+  --node-w: 308px;
+  --node-header-h: 39px;
+  --handle: 11px;
+  --handle-border: 2px;
+  --socket: 8px;
+  --field-h: 31px;
+  --mark: 14px;
+  --switch-w: 31px;
+  --switch-h: 17px;
+  --track-h: 1px;
+  --rail-peak: 2px;
+  --avatar-sm: 17px;
+  --avatar-md: 22px;
+  --avatar-lg: 28px;
+  --dialog-w: 336px;
+  --toast-w: 252px;
+}
+
+/* ============================================================ glass */
+/* The one floating surface: headers, menus, toasts, dialogs. It sits first so
+   each component's own padding and radius win the cascade. */
+.eg-glass {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: var(--radius-panel);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-panel);
+  backdrop-filter: blur(var(--blur-float));
+  -webkit-backdrop-filter: blur(var(--blur-float));
+}
+
+/* ============================================================ controls */
+
+.eg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--control-h);
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface-control);
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  line-height: calc(var(--fs-14) * 1.5);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter var(--dur-base) var(--ease-smooth), box-shadow var(--dur-base) var(--ease-smooth);
+}
+.eg-btn .eg-icon { color: inherit; }
+.eg-btn--iconOnly { width: var(--control-h); padding: 0; }
+.eg-btn--raised {
+  background: var(--surface-white);
+  border: var(--stroke-w) solid var(--stroke-edge);
+  box-shadow: var(--shadow-lift);
+  backdrop-filter: blur(var(--blur-glass));
+}
+.eg-btn--header {
+  padding: 0 var(--space-4-5);
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-lift);
+  backdrop-filter: blur(var(--blur-float));
+  -webkit-backdrop-filter: blur(var(--blur-float));
+}
+.eg-btn--header:hover { filter: brightness(0.95); }
+.eg-btn--header.eg-btn--iconOnly { padding: 0; }
+.eg-btn--primary {
+  position: relative;
+  z-index: 0;
+  padding: 0 var(--space-4-5);
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary);
+  color: var(--ink-on-primary);
+}
+/* The 1px gradient ring, drawn as a masked pseudo-element (code .btn-blue). */
+.eg-btn--primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, var(--ink-on-primary) 0%, transparent 50%, var(--ink-on-primary) 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.eg-btn--primary:hover { filter: brightness(1.06); }
+
+.eg-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(64px * var(--ui-scale));
+  height: var(--control-h);
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.eg-iconbtn .eg-icon { color: inherit; }
+/* IconButton states reuse Button's two fills: hover is the default button's
+   recessed fill, active is the raised button - same fill, edge and shadow. */
+.eg-iconbtn--hover {
+  background: var(--surface-control);
+  color: var(--ink-primary);
+}
+.eg-iconbtn--active {
+  border: var(--stroke-w) solid var(--stroke-edge);
+  background: var(--surface-white);
+  box-shadow: var(--shadow-lift);
+  backdrop-filter: blur(var(--blur-glass));
+  color: var(--ink-primary);
+}
+
+/* Counter: dots at rest, minus / plus on hover (code SkillLevelInput). */
+.eg-counter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(80px * var(--ui-scale));
+  height: var(--control-h);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--surface-glass);
+}
+.eg-counter__step {
+  position: relative;
+  width: calc(16px * var(--ui-scale));
+  height: var(--control-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-secondary);
+  opacity: 0.32;
+  cursor: pointer;
+  transition: opacity var(--dur-base) var(--ease-smooth);
+}
+.eg-counter__step--dec { border-radius: var(--radius-control) 0 0 var(--radius-control); }
+.eg-counter__step--inc { border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+.eg-counter__step .eg-icon { color: inherit; }
+.eg-counter__dot,
+.eg-counter__sign {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity var(--dur-base) var(--ease-smooth);
+}
+.eg-counter__sign { opacity: 0; }
+.eg-counter:hover .eg-counter__dot,
+.eg-counter:focus-within .eg-counter__dot,
+.eg-skillrow:hover .eg-counter__dot { opacity: 0; }
+.eg-counter:hover .eg-counter__sign,
+.eg-counter:focus-within .eg-counter__sign,
+.eg-skillrow:hover .eg-counter__sign { opacity: 1; }
+.eg-counter__step:hover { opacity: 1; }
+.eg-counter__value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(32px * var(--ui-scale));
+  height: calc(21px * var(--ui-scale));
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.eg-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: calc(148px * var(--ui-scale));
+  height: var(--input-h);
+  padding: calc(10px * var(--ui-scale)) var(--space-4);
+  border: var(--stroke-w) solid var(--stroke-idle);
+  border-radius: var(--radius-control);
+  background: var(--surface-white);
+  font-family: var(--font-body);
+  font-size: var(--fs-14);
+  line-height: calc(var(--fs-14) * 1.5);
+  transition: border-color var(--dur-base) var(--ease-smooth);
+}
+.eg-input--md { height: var(--control-h); padding: 0 var(--space-4); }
+.eg-input--hover { border-color: var(--stroke-hover); }
+.eg-input--active { border-color: var(--stroke-active); }
+.eg-input__value { color: var(--ink-primary); }
+.eg-input__placeholder { color: var(--ink-secondary); }
+.eg-input--withTrailing { justify-content: space-between; }
+
+/* ============================================================ navigation */
+
+.eg-tabbar { display: inline-flex; align-items: center; flex-wrap: wrap; }
+.eg-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: calc(var(--fs-12) * 1.5);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-base) var(--ease-smooth), box-shadow var(--dur-base) var(--ease-smooth), color var(--dur-base) var(--ease-smooth);
+}
+.eg-tab .eg-icon { color: inherit; }
+.eg-tab--active {
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-tab), inset 0 0 0 1px var(--stroke-edge);
+  color: var(--ink-primary);
+}
+/* Tracks. Classic: code .tabs-list. Segmented: code TabBarRow. */
+
+
+
+
+
+
+
+
+.eg-toolbar { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.eg-toolbar__row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
+.eg-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3);
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: var(--radius-control);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: blur(var(--blur-glass));
+}
+.eg-cluster__items { display: flex; align-items: center; gap: var(--space-1-5); }
+.eg-cluster__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-btn);
+  height: var(--icon-btn);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+}
+.eg-cluster__more { display: inline-flex; color: var(--ink-secondary); }
+.eg-toolbar__hide,
+.eg-togglelink {
+  border: 0;
+  background: none;
+  color: var(--ink-secondary);
+  opacity: 0.64;
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+
+
+
+
+/* ============================================================ surfaces */
+
+
+
+
+
+
+
+
+
+.eg-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: calc(168px * var(--ui-scale));
+  /* Closed, the pill is exactly --header-h tall, level with the file header
+     across the canvas: padding centres the row, and the minimum catches the
+     half pixel a browser drops when it draws a 1.5px border as 1px. */
+  min-height: var(--header-h);
+  padding: calc((var(--header-h) - var(--control-h)) / 2 - var(--stroke-w)) var(--space-2);
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: var(--radius-panel);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-panel);
+  backdrop-filter: blur(var(--blur-panel));
+}
+.eg-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--control-h);
+  padding: var(--space-1) var(--space-3);
+  border: var(--stroke-w) solid transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  line-height: calc(var(--fs-14) * 1.5);
+  text-align: left;
+  cursor: pointer;
+}
+.eg-menu__item .eg-icon { color: inherit; }
+.eg-menu__label { flex: 1; min-width: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.eg-menu__item:hover { background: var(--surface-chip); }
+/* The destination it reopens on: the sidebar tab's chip and edge. No outer
+   shadow: the list clips to animate, and would cut one into a halo. */
+.eg-menu__item--active { border-color: var(--stroke-edge); background: var(--surface-chip); }
+.eg-menu__item--active:hover { filter: brightness(0.97); }
+/* Collapsed to one Menu button; the list opens under it by growing a grid
+   row from nothing, so its height animates without being measured. */
+.eg-menu__list { display: grid; grid-template-rows: 0fr; margin-top: calc(var(--space-2) * -1); transition: grid-template-rows var(--dur-base) var(--ease-smooth), margin-top var(--dur-base) var(--ease-smooth); }
+.eg-menu__inner { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; overflow: hidden; }
+.eg-menu--open .eg-menu__list { grid-template-rows: 1fr; margin-top: 0; }
+
+.eg-section {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--stroke-edge);
+  border-radius: var(--radius-section);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-tab);
+}
+.eg-section--bare { border-color: transparent; background: none; box-shadow: none; }
+.eg-section__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-section);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.eg-section--closed .eg-section__head { padding-bottom: var(--space-3); }
+.eg-section__titles { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.eg-section__title {
+  overflow: hidden;
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eg-section__caption { color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-11); font-weight: 500; }
+.eg-section__chevron { display: inline-flex; color: var(--ink-secondary); transition: transform var(--dur-base) var(--ease-smooth); }
+.eg-section__chevron .eg-icon { color: inherit; }
+.eg-section--closed .eg-section__chevron { transform: rotate(-90deg); }
+.eg-section__body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); }
+.eg-section--dense .eg-section__body { padding: calc(10px * var(--ui-scale)); }
+.eg-section-stack { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* The trough's padding and radius, and the radius a field nested in it takes:
+   the trough's less its padding, so the two curves share a centre and the gap
+   between them stays even round the bend (12 - 8 = 4px at default). Worked
+   out on the trough itself, so every size computes it from its own values. */
+.eg-skillrow {
+  --trough-pad: var(--space-2);
+  --radius-trough: var(--radius-section);
+  --radius-nested: max(0px, calc(var(--radius-trough) - var(--trough-pad)));
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--trough-pad) var(--trough-pad) var(--trough-pad) var(--space-3);
+  border-radius: var(--radius-panel);
+  background: var(--surface-recessed);
+}
+/* The trough as a labelled field: the name above the control, both the
+   trough's width, the same padding on every side so the control's corners
+   stay concentric with the trough's. The name lines up with the value inset
+   in the control below it, and never shares a line with it, so a short
+   trough never squeezes it into broken words. */
+.eg-skillrow--stacked { flex-direction: column; gap: var(--space-1-5); padding: var(--trough-pad); }
+.eg-skillrow--stacked > .eg-text { padding: var(--space-1) var(--space-4) 0; }
+.eg-skillrow--stacked > .eg-nselect { width: 100%; }
+.eg-skillrow__grip { display: flex; align-items: center; color: var(--ink-secondary); cursor: grab; }
+.eg-skillrow .eg-input { flex: 1 1 auto; min-width: 0; background: var(--surface-glass); border-color: transparent; }
+
+/* ============================================================ sidebar */
+
+.eg-sidebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-w);
+  max-width: 100%;
+  height: calc(792px * var(--ui-scale));
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: var(--radius-panel);
+  background: transparent;
+  box-shadow: var(--shadow-panel);
+  isolation: isolate;
+  overflow: hidden;
+}
+/* Container blur lives on a sibling, never on the shell itself: a
+   backdrop-filter on the shell would create a stacking context and stop the
+   header's progressive blur from seeing the content scrolling beneath it. */
+.eg-sidebar__blur {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--surface-glass);
+  backdrop-filter: blur(var(--blur-panel));
+  -webkit-backdrop-filter: blur(var(--blur-panel));
+}
+.eg-sidebar__body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: calc(128px * var(--ui-scale)) var(--space-4) var(--space-2);
+}
+.eg-sidebar__resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -2px;
+  z-index: 2;
+  width: calc(4px * var(--ui-scale));
+  cursor: ew-resize;
+  transition: background-color var(--dur-base) var(--ease-smooth);
+}
+.eg-sidebar__resize:hover,
+.eg-sidebar__resize:focus-visible { background: var(--stroke-hover); }
+
+/* ============================================================ nav rail */
+/* The persistent dock on the right edge: one tab per inspector destination,
+   Hotkeys pinned under a spacer in the same tablist, Settings below that,
+   outside it, since it opens a page rather than a tab. */
+.eg-navrail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 0 auto;
+  width: var(--navrail-w);
+  height: 100%;
+  padding: var(--space-3) 0;
+  gap: var(--space-2);
+  background: var(--surface-canvas);
+}
+.eg-navrail__tabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 0;
+}
+.eg-navrail__spacer { flex: 1 1 auto; }
+.eg-navrail__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--control-h);
+  height: var(--control-h);
+  border: 0;
+  border-radius: var(--radius-field);
+  background: none;
+  cursor: pointer;
+}
+.eg-navrail__item .eg-icon { color: inherit; }
+
+.eg-sbheader {
+  position: absolute;
+  top: calc(-1 * var(--stroke-w));
+  left: calc(-1 * var(--stroke-w));
+  right: calc(-1 * var(--stroke-w));
+  z-index: 3;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+.eg-sbheader__blur {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+}
+.eg-sbheader__blur > div { position: absolute; inset: 0; }
+/* White tint over the blur (code headerOverlayStyle), then the rows above it. */
+.eg-sbheader__tint {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border-radius: inherit;
+  background: linear-gradient(180deg, var(--surface-glass) 50%, transparent 100%);
+  pointer-events: none;
+}
+.eg-sbheader__rows {
+  position: relative;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* The first row sits as far in as the closed Menu pill's button: the
+     pill's inset from the top, its padding and edge from the side. Opening
+     the sidebar puts the close button where the Menu button was. */
+  padding: calc((var(--header-h) - var(--control-h)) / 2) calc(var(--space-2) + var(--stroke-w)) var(--space-4);
+}
+.eg-sbrow { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h); }
+.eg-sbrow__spacer { flex: 1 1 auto; }
+.eg-sbrow__track { flex: 0 1 auto; min-width: 0; }
+.eg-sbrow--segmented .eg-sbrow__track { flex: 1 1 auto; }
+
+.eg-sbtab {
+  display: flex;
+  flex: 1 0 0;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  border: var(--stroke-w) solid transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: background-color var(--dur-base) var(--ease-smooth), box-shadow var(--dur-base) var(--ease-smooth), border-color var(--dur-base) var(--ease-smooth);
+}
+.eg-sbtab .eg-icon { color: inherit; }
+.eg-sbtab:hover { background: var(--surface-chip); }
+.eg-sbtab--close { color: var(--ink-secondary); }
+/* A tab in a tooltip: the wrapper takes the tab's share of the row. */
+.eg-tipwrap:has(> .eg-sbtab) { flex: 1 0 0; min-width: 0; }
+.eg-tipwrap > .eg-sbtab { flex: 1 0 0; }
+.eg-sbtab--active {
+  border-color: var(--stroke-edge);
+  background: var(--surface-chip);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: blur(var(--blur-glass));
+  color: var(--ink-primary);
+}
+.eg-sbpill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h);
+  padding: var(--space-1) var(--space-4-5);
+  border: var(--stroke-w) solid transparent;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  line-height: calc(var(--fs-14) * 1.5);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-base) var(--ease-smooth), box-shadow var(--dur-base) var(--ease-smooth);
+}
+.eg-sbpill .eg-icon { color: inherit; }
+.eg-sbpill--buttons { background: var(--surface-control); }
+.eg-sbpill--active {
+  border-color: var(--stroke-edge);
+  background: var(--surface-chip);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: blur(var(--blur-glass));
+  color: var(--ink-primary);
+}
+.eg-sbmode {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--stroke-edge);
+  border-radius: var(--radius-pill);
+  background: var(--surface-chip);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: blur(var(--blur-glass));
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  line-height: calc(var(--fs-14) * 1.5);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.eg-sbmode .eg-icon { color: inherit; }
+.eg-sbaction {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: var(--radius-pill);
+  background: var(--surface-chip);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: blur(var(--blur-glass));
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+.eg-sbaction .eg-icon { color: inherit; }
+
+/* ============================================================ canvas */
+
+.eg-canvas { position: relative; }
+.eg-edges {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.eg-edge { fill: none; stroke-width: 2; stroke-linecap: round; }
+.eg-canvas > .eg-node { position: relative; z-index: 1; }
+
+/* Outer layer = the React Flow node surface. Opaque, with no backdrop blur:
+   the glass as it reads over bare canvas, mixed solid, so lines and cards
+   behind a card never show through it and nothing is blurred per frame. */
+.eg-node {
+  position: relative;
+  width: var(--node-w);
+  max-width: 100%;
+  border: 1px solid var(--stroke-edge);  /* 1px: the handle offsets (11px, 46px) assume it */
+  border-radius: var(--radius-node);
+  background: color-mix(in srgb, var(--surface-white) 64%, var(--surface-canvas));
+  box-shadow: var(--shadow-panel);
+  transition: box-shadow var(--dur-base) var(--ease-smooth);
+}
+.eg-node:hover { box-shadow: var(--shadow-hover); }
+/* Selection ring. The code uses stock #3b82f6 here; the kit uses the
+   system's own primary. */
+.eg-node--selected { box-shadow: 0 0 0 max(1px, calc(2px * var(--ui-stroke))) var(--accent-primary), var(--shadow-panel); }
+.eg-node--selected:hover { box-shadow: 0 0 0 max(1px, calc(2px * var(--ui-stroke))) var(--accent-primary), var(--shadow-hover); }
+
+/* Middle layer = NodeContainer, tinted by colour scheme. */
+.eg-node__shell {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2);
+  border: var(--stroke-w) solid var(--node-edge);
+  border-radius: calc(var(--radius-node) - 1px);
+  background: var(--node-tint);
+}
+/* A state the node is in (a playtest reached it, or never could): the
+   container's border takes the status hue. The tint and icon keep the type's. */
+.eg-node--success .eg-node__shell { border-color: color-mix(in srgb, var(--status-success) 72%, transparent); }
+.eg-node--warning .eg-node__shell { border-color: color-mix(in srgb, var(--status-warning) 72%, transparent); }
+.eg-node--danger .eg-node__shell { border-color: color-mix(in srgb, var(--status-danger) 72%, transparent); }
+.eg-node__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--node-header-h);
+  padding: 0 var(--space-6);
+}
+.eg-node__icon { display: inline-flex; color: var(--node-accent); }
+.eg-node__icon .eg-icon { color: inherit; }
+.eg-node__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-16);
+  font-weight: 500;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eg-node__meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eg-node__actions {
+  /* The leftover room goes here, so the title and meta sit together. */
+  margin-left: auto;
+  display: inline-flex;
+  gap: var(--space-1);
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-smooth);
+}
+.eg-node:hover .eg-node__actions,
+.eg-node:focus-within .eg-node__actions { opacity: 1; }
+.eg-node__action {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(24px * var(--ui-scale));
+  height: calc(24px * var(--ui-scale));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.eg-node__action .eg-icon { color: inherit; }
+.eg-node__action:hover { color: var(--ink-primary); background: var(--surface-white); }
+.eg-node__badge {
+  position: absolute;
+  top: calc(-4px * var(--ui-scale));
+  right: calc(-4px * var(--ui-scale));
+  min-width: calc(14px * var(--ui-scale));
+  height: calc(14px * var(--ui-scale));
+  padding: 0 calc(3px * var(--ui-scale));
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary);
+  color: var(--ink-inverse);
+  font-family: var(--font-display);
+  font-size: var(--fs-9);
+  font-weight: 500;
+  line-height: calc(14px * var(--ui-scale));
+  text-align: center;
+}
+
+/* Inner layer = NodeContent, the white card. */
+.eg-node__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border-radius: var(--radius-panel);
+  background: var(--surface-white);
+}
+.eg-node__vars { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.eg-varchip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--hue-violet) 12%, transparent);
+  color: var(--hue-violet);
+  font-family: var(--font-body);
+  font-size: var(--fs-11);
+  font-weight: 400;
+}
+.eg-socket {
+  position: absolute;
+  top: 50%;
+  left: calc(-30px * var(--ui-scale));
+  width: var(--socket);
+  height: var(--socket);
+  margin-top: calc(var(--socket) / -2);
+  border: var(--stroke-w) solid var(--hue-violet);
+  border-radius: 50%;
+  background: var(--surface-white);
+}
+
+.eg-nfield { display: flex; flex-direction: column; gap: var(--space-2); }
+.eg-nfield__label { color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.5); }
+.eg-nfield__box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--field-h);
+  padding: 0 var(--space-3);
+  border: var(--stroke-w) solid var(--stroke-idle);
+  border-radius: var(--radius-field);
+  background: var(--surface-field);
+  font-family: var(--font-body);
+  font-size: var(--fs-14);
+  line-height: calc(var(--fs-14) * 1.5);
+}
+.eg-nfield__box--multi { align-items: flex-start; min-height: calc(80px * var(--ui-scale)); padding: var(--space-4-5); }
+.eg-nfield__value { color: var(--ink-primary); }
+.eg-nfield__placeholder { color: var(--ink-secondary); }
+
+.eg-ngroup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-section);
+  background: var(--surface-recessed);
+}
+.eg-ngroup__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  line-height: calc(var(--fs-14) * 1.5);
+}
+.eg-ngroup__title .eg-icon { color: inherit; }
+
+/* ---- lean cards: a group's head, caption and tools; paired fields;
+   one-row rules; the {{ variable list; a button's own menu. ---- */
+.eg-ngroup__head { display: flex; align-items: center; gap: var(--space-2); min-height: calc(28px * var(--ui-scale)); }
+.eg-ngroup__head > .eg-ngroup__title { flex: 1; min-width: 0; }
+.eg-ngroup__tools {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-smooth);
+}
+/* Shown while the row is hovered, holds focus, or has one of its menus open;
+   hidden, they still take keyboard focus, which shows them. */
+.eg-ngroup:hover > .eg-ngroup__head > .eg-ngroup__tools,
+.eg-ngroup:focus-within > .eg-ngroup__head > .eg-ngroup__tools,
+.eg-ngroup__tools:has([aria-expanded="true"]) { opacity: 1; }
+.eg-ngroup__tools .eg-btn--iconOnly { width: calc(28px * var(--ui-scale)); height: calc(28px * var(--ui-scale)); }
+.eg-ngroup__caption {
+  margin: calc(var(--space-2) * -1 + 2px) 0 0;
+  color: var(--ink-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-12);
+  line-height: calc(var(--fs-12) * 1.5);
+}
+.eg-nfield__label--hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A typed value: the type narrow, the value taking the rest. */
+.eg-scalar { display: flex; gap: var(--space-2); min-width: 0; }
+.eg-scalar > .eg-nselect:first-child { flex: 0 0 calc(120px * var(--ui-scale)); }
+.eg-scalar > :last-child { flex: 1 1 0; min-width: 0; }
+/* One condition rule on one line: variable, operator, value, then its menu. */
+.eg-rule { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.eg-rule > * { min-width: 0; }
+.eg-rule > .eg-rule__var { flex: 3 1 0; }
+.eg-rule > .eg-rule__op { flex: 0 0 calc(64px * var(--ui-scale)); }
+.eg-rule > .eg-rule__value { flex: 2 1 0; }
+.eg-rule > .eg-rule__value > * { width: 100%; }
+.eg-rule > span > .eg-nselect { width: 100%; }
+.eg-rule .eg-btn--iconOnly { flex: none; width: calc(28px * var(--ui-scale)); height: calc(28px * var(--ui-scale)); }
+.eg-rules__caption { color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-12); font-weight: 500; }
+/* The {{ list hangs under the caret, inside the field's own box. */
+.eg-suggest { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.eg-suggest > .eg-textinput, .eg-suggest > .eg-textarea { width: 100%; }
+.eg-suggest__list { position: absolute; z-index: 30; min-width: calc(200px * var(--ui-scale)); }
+.eg-suggest__type { color: var(--ink-secondary); font-size: var(--fs-12); font-weight: 500; }
+.eg-dropmenu__item--active { background: var(--surface-chip); }
+/* A menu that hangs off its own button. */
+.eg-menubtn { position: relative; display: inline-flex; }
+.eg-menubtn__menu { position: absolute; top: calc(100% + var(--space-1)); right: 0; z-index: 30; }
+
+/* Handles: 16px rings, 11px outside the node edge. A group's handle is
+   offset by the depth it sits at: content 24 + shell 8 + 2 + surface 1 = 35. */
+.eg-handle {
+  position: absolute;
+  z-index: 10;
+  width: var(--handle);
+  height: var(--handle);
+  border: var(--handle-border) solid var(--node-accent);
+  border-radius: 50%;
+  background: var(--surface-white);
+}
+.eg-handle--in { top: calc(var(--node-header-h) / 2 + calc(11px * var(--ui-scale)) - var(--handle) / 2); left: calc(-11px * var(--ui-scale)); }
+.eg-handle--node { top: calc(var(--node-header-h) / 2 + calc(11px * var(--ui-scale)) - var(--handle) / 2); right: calc(-11px * var(--ui-scale)); }
+.eg-ngroup > .eg-handle--out { top: 50%; right: calc(-46px * var(--ui-scale)); margin-top: calc(var(--handle) / -2); }
+
+/* Hit areas, as Blender's sockets: a press counts from well outside the
+   ring. An output takes 14px past its ring, 20px from its centre, so a line
+   starts from anywhere near it. An input never starts one; holding a line,
+   it takes the line's last stretch too, and a press there lifts the line off
+   (drop it on empty canvas to disconnect). */
+.eg-handle--out::before,
+.eg-handle--held::before {
+  content: "";
+  position: absolute;
+  border-radius: var(--radius-pill);
+}
+.eg-handle--out::before { inset: calc(-14px * var(--ui-scale)); }
+/* Svelte Flow turns pointer events off on a handle that cannot start a
+   line, which is every input now; an input still takes its own presses, so
+   one on an empty socket does nothing rather than pan the canvas. */
+.eg-handle--in { pointer-events: all; cursor: default; }
+.eg-handle--held { cursor: grab; }
+.eg-handle--held::before {
+  top: calc(-8px * var(--ui-scale));
+  bottom: calc(-8px * var(--ui-scale));
+  left: calc(-26px * var(--ui-scale));
+  right: calc(-2px * var(--ui-scale));
+}
+
+/* Progressive header blur - 16 layers, 0.25px to blur-header-max. */
+.eg-sbheader__blur > div:nth-of-type(1) {
+  z-index: 1;
+  backdrop-filter: blur(0.25px);
+  -webkit-backdrop-filter: blur(0.25px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 6.25%, rgba(0,0,0,1) 12.5%, rgba(0,0,0,0) 18.75%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 6.25%, rgba(0,0,0,1) 12.5%, rgba(0,0,0,0) 18.75%);
+}
+.eg-sbheader__blur > div:nth-of-type(2) {
+  z-index: 2;
+  backdrop-filter: blur(0.5px);
+  -webkit-backdrop-filter: blur(0.5px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 6.25%, rgba(0,0,0,1) 12.5%, rgba(0,0,0,1) 18.75%, rgba(0,0,0,0) 25%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 6.25%, rgba(0,0,0,1) 12.5%, rgba(0,0,0,1) 18.75%, rgba(0,0,0,0) 25%);
+}
+.eg-sbheader__blur > div:nth-of-type(3) {
+  z-index: 3;
+  backdrop-filter: blur(0.75px);
+  -webkit-backdrop-filter: blur(0.75px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 12.5%, rgba(0,0,0,1) 18.75%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 31.25%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 12.5%, rgba(0,0,0,1) 18.75%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 31.25%);
+}
+.eg-sbheader__blur > div:nth-of-type(4) {
+  z-index: 4;
+  backdrop-filter: blur(1px);
+  -webkit-backdrop-filter: blur(1px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 18.75%, rgba(0,0,0,1) 25%, rgba(0,0,0,1) 31.25%, rgba(0,0,0,0) 37.5%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 18.75%, rgba(0,0,0,1) 25%, rgba(0,0,0,1) 31.25%, rgba(0,0,0,0) 37.5%);
+}
+.eg-sbheader__blur > div:nth-of-type(5) {
+  z-index: 5;
+  backdrop-filter: blur(1.25px);
+  -webkit-backdrop-filter: blur(1.25px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 25%, rgba(0,0,0,1) 31.25%, rgba(0,0,0,1) 37.5%, rgba(0,0,0,0) 43.75%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 25%, rgba(0,0,0,1) 31.25%, rgba(0,0,0,1) 37.5%, rgba(0,0,0,0) 43.75%);
+}
+.eg-sbheader__blur > div:nth-of-type(6) {
+  z-index: 6;
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 31.25%, rgba(0,0,0,1) 37.5%, rgba(0,0,0,1) 43.75%, rgba(0,0,0,0) 50%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 31.25%, rgba(0,0,0,1) 37.5%, rgba(0,0,0,1) 43.75%, rgba(0,0,0,0) 50%);
+}
+.eg-sbheader__blur > div:nth-of-type(7) {
+  z-index: 7;
+  backdrop-filter: blur(1.75px);
+  -webkit-backdrop-filter: blur(1.75px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 37.5%, rgba(0,0,0,1) 43.75%, rgba(0,0,0,1) 50%, rgba(0,0,0,0) 56.25%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 37.5%, rgba(0,0,0,1) 43.75%, rgba(0,0,0,1) 50%, rgba(0,0,0,0) 56.25%);
+}
+.eg-sbheader__blur > div:nth-of-type(8) {
+  z-index: 8;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 43.75%, rgba(0,0,0,1) 50%, rgba(0,0,0,1) 56.25%, rgba(0,0,0,0) 62.5%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 43.75%, rgba(0,0,0,1) 50%, rgba(0,0,0,1) 56.25%, rgba(0,0,0,0) 62.5%);
+}
+.eg-sbheader__blur > div:nth-of-type(9) {
+  z-index: 9;
+  backdrop-filter: blur(2.25px);
+  -webkit-backdrop-filter: blur(2.25px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 50%, rgba(0,0,0,1) 56.25%, rgba(0,0,0,1) 62.5%, rgba(0,0,0,0) 68.75%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 50%, rgba(0,0,0,1) 56.25%, rgba(0,0,0,1) 62.5%, rgba(0,0,0,0) 68.75%);
+}
+.eg-sbheader__blur > div:nth-of-type(10) {
+  z-index: 10;
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 56.25%, rgba(0,0,0,1) 62.5%, rgba(0,0,0,1) 68.75%, rgba(0,0,0,0) 75%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 56.25%, rgba(0,0,0,1) 62.5%, rgba(0,0,0,1) 68.75%, rgba(0,0,0,0) 75%);
+}
+.eg-sbheader__blur > div:nth-of-type(11) {
+  z-index: 11;
+  backdrop-filter: blur(2.75px);
+  -webkit-backdrop-filter: blur(2.75px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 62.5%, rgba(0,0,0,1) 68.75%, rgba(0,0,0,1) 75%, rgba(0,0,0,0) 81.25%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 62.5%, rgba(0,0,0,1) 68.75%, rgba(0,0,0,1) 75%, rgba(0,0,0,0) 81.25%);
+}
+.eg-sbheader__blur > div:nth-of-type(12) {
+  z-index: 12;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 68.75%, rgba(0,0,0,1) 75%, rgba(0,0,0,1) 81.25%, rgba(0,0,0,0) 87.5%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 68.75%, rgba(0,0,0,1) 75%, rgba(0,0,0,1) 81.25%, rgba(0,0,0,0) 87.5%);
+}
+.eg-sbheader__blur > div:nth-of-type(13) {
+  z-index: 13;
+  backdrop-filter: blur(3.25px);
+  -webkit-backdrop-filter: blur(3.25px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 75%, rgba(0,0,0,1) 81.25%, rgba(0,0,0,1) 87.5%, rgba(0,0,0,0) 93.75%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 75%, rgba(0,0,0,1) 81.25%, rgba(0,0,0,1) 87.5%, rgba(0,0,0,0) 93.75%);
+}
+.eg-sbheader__blur > div:nth-of-type(14) {
+  z-index: 14;
+  backdrop-filter: blur(3.5px);
+  -webkit-backdrop-filter: blur(3.5px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 81.25%, rgba(0,0,0,1) 87.5%, rgba(0,0,0,1) 93.75%, rgba(0,0,0,0) 100%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 81.25%, rgba(0,0,0,1) 87.5%, rgba(0,0,0,1) 93.75%, rgba(0,0,0,0) 100%);
+}
+.eg-sbheader__blur > div:nth-of-type(15) {
+  z-index: 15;
+  backdrop-filter: blur(3.75px);
+  -webkit-backdrop-filter: blur(3.75px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 87.5%, rgba(0,0,0,1) 93.75%, rgba(0,0,0,1) 100%, rgba(0,0,0,0) 100%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 87.5%, rgba(0,0,0,1) 93.75%, rgba(0,0,0,1) 100%, rgba(0,0,0,0) 100%);
+}
+.eg-sbheader__blur > div:nth-of-type(16) {
+  z-index: 16;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  -webkit-mask: linear-gradient(to top, rgba(0,0,0,0) 93.75%, rgba(0,0,0,1) 100%, rgba(0,0,0,1) 106.25%, rgba(0,0,0,0) 100%);
+  mask: linear-gradient(to top, rgba(0,0,0,0) 93.75%, rgba(0,0,0,1) 100%, rgba(0,0,0,1) 106.25%, rgba(0,0,0,0) 100%);
+}
+
+/* ============================================================ scrolling */
+/* Thin, floating, arrowless. overflow: overlay keeps the bar above content
+   in Chromium so nothing reflows when it appears. */
+.panel-scroll {
+  overflow-y: auto;
+  overflow-y: overlay;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-tint) transparent;
+}
+.panel-scroll::-webkit-scrollbar { width: calc(8px * var(--ui-scale)); background: transparent; }
+.panel-scroll::-webkit-scrollbar-track { background: transparent; }
+.panel-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--ink-tint);
+  border-radius: var(--radius-pill);
+  border: var(--stroke-w) solid transparent;
+  background-clip: padding-box;
+}
+.panel-scroll::-webkit-scrollbar-thumb:hover { background-color: var(--ink-secondary); background-clip: padding-box; }
+.panel-scroll::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
+.panel-scroll::-webkit-scrollbar-corner { background: transparent; }
+
+/* ============================================================ theme panes */
+/* Preview-only: each pane carries its own data-theme and paints its own
+   ground, so the dark pane reads correctly whatever the page theme is. */
+.eg-themes { display: flex; flex-direction: column; gap: var(--space-4); }
+/* The preview size switch: a nano tab bar above the theme panes. */
+.eg-sizebar { display: flex; align-items: center; gap: var(--space-2); }
+.eg-sizebar .eg-theme-pane__label { padding-left: var(--space-3); }
+.eg-theme-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: calc(var(--radius-panel) + var(--space-3));
+  background: var(--surface-canvas);
+  color: var(--ink-primary);
+}
+.eg-theme-pane__label {
+  padding-left: var(--space-3);
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+
+/* ============================================================ extended set */
+/* Designed for the system rather than taken from Figma or the React app.
+   On-states use ink-primary, not a hue: saturated colour stays reserved for
+   status, node types and the single primary action. */
+
+.eg-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.eg-is-disabled { opacity: 0.48; cursor: not-allowed; }
+
+/* ---- more buttons ---------------------------------------------------- */
+.eg-btn--ghost { background: transparent; color: var(--ink-secondary); }
+.eg-btn--ghost:hover { background: var(--surface-chip); color: var(--ink-primary); }
+.eg-btn--danger { background: color-mix(in srgb, var(--status-danger) 12%, transparent); color: var(--ink-danger); }
+.eg-btn--danger:hover { box-shadow: inset 0 0 0 var(--stroke-w) var(--status-danger); }
+.eg-linkbtn {
+  flex: none;
+  align-self: center;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.eg-linkbtn:hover { background: var(--surface-chip); }
+
+/* ---- checkbox, radio ------------------------------------------------- */
+
+.eg-choice__label {
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  line-height: calc(var(--fs-14) * 1.5);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ---- switch ---------------------------------------------------------- */
+
+
+
+
+
+
+/* ---- slider ---------------------------------------------------------- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ---- text input, textarea, search ------------------------------------ */
+.eg-textinput {
+  display: block;
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  border: var(--stroke-w) solid var(--stroke-idle);
+  border-radius: var(--radius-control);
+  background: var(--surface-white);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-14);
+  transition: border-color var(--dur-base) var(--ease-smooth);
+}
+.eg-textinput::placeholder { color: var(--ink-secondary); opacity: 1; }
+.eg-textinput:hover { border-color: var(--stroke-hover); }
+.eg-textinput:focus { border-color: var(--stroke-active); outline: none; }
+.eg-field--error .eg-textinput { border-color: var(--status-danger); }
+.eg-textarea {
+  display: block;
+  width: 100%;
+  min-height: calc(96px * var(--ui-scale));
+  padding: var(--space-3) var(--space-4);
+  border: var(--stroke-w) solid var(--stroke-idle);
+  border-radius: var(--radius-control);
+  background: var(--surface-white);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-14);
+  line-height: calc(var(--fs-14) * 1.5);
+  resize: vertical;
+  transition: border-color var(--dur-base) var(--ease-smooth);
+}
+
+.eg-textarea::placeholder { color: var(--ink-secondary); opacity: 1; }
+.eg-textarea:hover { border-color: var(--stroke-hover); }
+.eg-textarea:focus { border-color: var(--stroke-active); outline: none; }
+
+
+
+
+
+
+
+/* ---- form field ------------------------------------------------------ */
+.eg-field { display: flex; flex-direction: column; gap: var(--space-2); }
+.eg-field__label { color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.5); }
+.eg-field__req { color: var(--status-danger); }
+.eg-field__msg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  margin: 0;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: calc(var(--fs-12) * 1.5);
+}
+.eg-field__msg .eg-icon { margin-top: 2px; color: var(--status-danger); }
+.eg-field--error .eg-field__msg { color: var(--ink-primary); }
+.eg-field--error .eg-input,
+.eg-field--error .eg-textarea,
+.eg-field--error .eg-select__trigger { border-color: var(--status-danger); }
+
+/* ---- kbd ------------------------------------------------------------- */
+
+
+
+/* ---- dropdown menu, select ------------------------------------------- */
+.eg-dropmenu { gap: 2px; min-width: calc(220px * var(--ui-scale)); padding: calc(6px * var(--ui-scale)); border-radius: var(--radius-control); }
+.eg-dropmenu__label {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+.eg-dropmenu__sep { height: 1px; margin: var(--space-1) calc(6px * var(--ui-scale)); background: var(--stroke-idle); }
+.eg-dropmenu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: calc(36px * var(--ui-scale));
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-field);
+  background: none;
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  line-height: calc(var(--fs-14) * 1.5);
+  text-align: left;
+  cursor: pointer;
+}
+.eg-dropmenu__item:hover,
+.eg-dropmenu__item:focus-visible { background: var(--surface-chip); outline: none; }
+.eg-dropmenu__item:disabled { opacity: 0.48; cursor: not-allowed; background: none; }
+.eg-dropmenu__item .eg-icon { color: var(--ink-secondary); }
+.eg-dropmenu__item .eg-icon:last-child:not(:first-child) { color: var(--ink-primary); }
+.eg-dropmenu__text { flex: 1; }
+/* A select's options are the values it will hold: set them like the value. */
+.eg-select .eg-dropmenu__text { font-family: var(--font-body); font-weight: 400; }
+.eg-dropmenu__item--danger, .eg-dropmenu__item--danger .eg-icon { color: var(--ink-danger); }
+.eg-dropmenu__item--danger:hover { background: color-mix(in srgb, var(--status-danger) 12%, transparent); }
+
+.eg-select { position: relative; display: inline-flex; min-width: calc(200px * var(--ui-scale)); }
+.eg-select__trigger {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: var(--control-h);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border: var(--stroke-w) solid var(--stroke-idle);
+  border-radius: var(--radius-control);
+  background: var(--surface-white);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-14);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-base) var(--ease-smooth);
+}
+.eg-select__trigger:hover { border-color: var(--stroke-hover); }
+.eg-select--open .eg-select__trigger { border-color: var(--stroke-active); }
+.eg-select__trigger .eg-icon { transition: transform var(--dur-base) var(--ease-smooth); }
+.eg-select--open .eg-select__trigger .eg-icon { transform: rotate(180deg); }
+.eg-select__value--placeholder { color: var(--ink-secondary); }
+.eg-select__menu { position: absolute; top: calc(100% - var(--stroke-w)); left: 0; z-index: 50; min-width: 100%; }
+
+/* ---- badge, chip ----------------------------------------------------- */
+
+
+
+
+
+
+
+
+
+
+.eg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  height: calc(28px * var(--ui-scale));
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: calc(var(--fs-12) * 1.5);
+}
+.eg-chip > .eg-icon { color: var(--ink-secondary); }
+.eg-chip__remove {
+  display: grid;
+  place-items: center;
+  width: calc(20px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.eg-chip__remove:hover { background: var(--surface-chip); color: var(--ink-primary); }
+.eg-chip__remove .eg-icon { color: inherit; }
+
+/* ---- tooltip --------------------------------------------------------- */
+.eg-tooltip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(240px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: var(--radius-field);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: blur(var(--blur-float));
+  -webkit-backdrop-filter: blur(var(--blur-float));
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: calc(var(--fs-12) * 1.5);
+  white-space: nowrap;
+}
+.eg-tipwrap { position: relative; display: inline-flex; }
+.eg-tipwrap > .eg-tooltip {
+  --tip-x: -50%;
+  --tip-y: calc(4px * var(--ui-scale));
+  position: absolute;
+  bottom: calc(100% + calc(8px * var(--ui-scale)));
+  left: 50%;
+  z-index: 60;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(var(--tip-x), var(--tip-y));
+  transition: opacity var(--dur-fast) var(--ease-smooth), transform var(--dur-fast) var(--ease-smooth);
+}
+.eg-tipwrap--bottom > .eg-tooltip { --tip-y: calc(-4px * var(--ui-scale)); top: calc(100% + calc(8px * var(--ui-scale))); bottom: auto; }
+/* Near a screen edge the bubble aligns to the target's edge instead of its
+   centre, so it never runs off the screen. */
+.eg-tipwrap--start > .eg-tooltip { --tip-x: 0; left: 0; }
+.eg-tipwrap--end > .eg-tooltip { --tip-x: 0; left: auto; right: 0; }
+/* Beside a screen edge, such as the nav rail: the bubble opens to the
+   target's left, vertically centred, rather than above or below it. */
+.eg-tipwrap--left > .eg-tooltip {
+  --tip-x: calc(4px * var(--ui-scale));
+  --tip-y: -50%;
+  top: 50%;
+  bottom: auto;
+  left: auto;
+  right: calc(100% + calc(8px * var(--ui-scale)));
+}
+/* Hover, or focus from the keyboard. Not focus from a click: a pressed
+   button keeps focus, and its tooltip would stay up over what it opened. */
+.eg-tipwrap:hover > .eg-tooltip,
+.eg-tipwrap:has(:focus-visible) > .eg-tooltip { --tip-y: 0; opacity: 1; }
+/* After the rule above, which it must outrank: a left bubble stays centred
+   on its target when it shows. */
+.eg-tipwrap--left:hover > .eg-tooltip,
+.eg-tipwrap--left:has(:focus-visible) > .eg-tooltip { --tip-x: 0; --tip-y: -50%; }
+
+/* ---- alert, toast ---------------------------------------------------- */
+.eg-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+}
+.eg-alert > .eg-icon { flex: none; margin-top: 1px; }
+.eg-alert__body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.eg-alert__title,
+.eg-toast__title { margin: 0; color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.5); }
+.eg-alert__text { margin: 0; color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.5); }
+.eg-alert--info { background: color-mix(in srgb, var(--status-info) 12%, transparent); }
+.eg-alert--success { background: color-mix(in srgb, var(--status-success) 12%, transparent); }
+.eg-alert--warning { background: color-mix(in srgb, var(--status-warning) 12%, transparent); }
+.eg-alert--danger { background: color-mix(in srgb, var(--status-danger) 12%, transparent); }
+.eg-alert--neutral { background: var(--surface-recessed); }
+.eg-alert--info > .eg-icon, .eg-toast--info > .eg-icon { color: var(--status-info); }
+.eg-alert--success > .eg-icon, .eg-toast--success > .eg-icon { color: var(--status-success); }
+.eg-alert--warning > .eg-icon, .eg-toast--warning > .eg-icon { color: var(--status-warning); }
+.eg-alert--danger > .eg-icon, .eg-toast--danger > .eg-icon { color: var(--status-danger); }
+.eg-alert--neutral > .eg-icon { color: var(--ink-secondary); }
+
+.eg-toaststack { display: flex; flex-direction: column; gap: var(--space-2); width: var(--toast-w); max-width: 100%; }
+.eg-toast {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: var(--toast-w);
+  max-width: 100%;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  animation: eg-toast-in var(--dur-arrive) var(--ease-spring) both;
+}
+.eg-toast > .eg-icon { flex: none; margin-top: 1px; }
+.eg-toast__body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.eg-toast__text { margin: 0; color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-12); font-weight: 500; line-height: calc(var(--fs-12) * 1.5); }
+.eg-toast__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(24px * var(--ui-scale));
+  height: calc(24px * var(--ui-scale));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.eg-toast__close:hover { background: var(--surface-chip); color: var(--ink-primary); }
+.eg-toast__close .eg-icon { color: inherit; }
+@keyframes eg-toast-in { from { opacity: 0; transform: translateY(calc(8px * var(--ui-scale))) scale(0.98); } to { opacity: 1; transform: none; } }
+
+/* ---- progress, spinner, skeleton ------------------------------------- */
+.eg-progress { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; }
+.eg-progress__head { display: flex; justify-content: space-between; align-items: baseline; }
+.eg-progress__label { color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-12); font-weight: 500; line-height: calc(var(--fs-12) * 1.5); }
+.eg-progress__value { color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-12); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+
+
+@keyframes eg-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+.eg-spinner { position: relative; display: inline-block; flex: none; color: var(--accent-glow); }
+.eg-spinner svg { position: absolute; inset: -25%; width: 150%; height: 150%; overflow: visible; }
+.eg-spinner__track circle { fill: none; stroke: var(--ink-tint); stroke-width: 1.5; }
+.eg-spinner__comet {
+  animation: eg-spin var(--dur-spin) linear infinite;
+  -webkit-mask-image: conic-gradient(transparent, #000 160deg);
+  mask-image: conic-gradient(transparent, #000 160deg);
+}
+.eg-spinner__comet path { fill: currentColor; }
+.eg-spinner__haze { opacity: 0.4; }
+.eg-spinner__glow { opacity: 0.7; }
+@keyframes eg-spin { to { transform: rotate(360deg); } }
+
+.eg-skeleton { display: flex; gap: var(--space-3); width: 100%; }
+.eg-skeleton__lines { display: flex; flex: 1; flex-direction: column; gap: var(--space-2); padding-top: 2px; }
+.eg-skeleton__block {
+  display: block;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--ink-tint) 0%, var(--surface-glass) 50%, var(--ink-tint) 100%) 0 0 / 200% 100%;
+  animation: eg-shimmer 1.6s linear infinite;
+}
+.eg-skeleton__line { height: calc(12px * var(--ui-scale)); }
+.eg-skeleton__avatar { flex: none; width: var(--avatar-lg); height: var(--avatar-lg); border-radius: 50%; }
+@keyframes eg-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* ---- empty state ----------------------------------------------------- */
+.eg-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-6) var(--space-4); text-align: center; }
+.eg-empty__icon { display: grid; place-items: center; width: calc(48px * var(--ui-scale)); height: calc(48px * var(--ui-scale)); border-radius: 50%; background: var(--surface-control); color: var(--ink-secondary); }
+.eg-empty__icon .eg-icon { color: inherit; }
+.eg-empty__title { margin: 0; color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-16); font-weight: 500; line-height: 1.4; }
+.eg-empty__text { max-width: 36ch; margin: 0; color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.5); }
+
+/* ---- dialog ---------------------------------------------------------- */
+.eg-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  border-radius: inherit;
+  background: var(--surface-scrim);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+.eg-dialog {
+  gap: var(--space-4);
+  width: var(--dialog-w);
+  max-width: 100%;
+  padding: var(--radius-panel);
+  animation: eg-toast-in var(--dur-arrive) var(--ease-spring) both;
+}
+.eg-dialog__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: calc(-8px * var(--ui-scale)) calc(-8px * var(--ui-scale)) 0 0; }
+.eg-dialog__title { margin: 0; color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-16); font-weight: 500; line-height: 1.4; }
+.eg-dialog__text { margin: 0; color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.5); }
+.eg-dialog__foot { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+
+/* ---- avatar ---------------------------------------------------------- */
+
+
+
+
+
+
+
+
+
+
+/* ---- breadcrumbs, divider -------------------------------------------- */
+.eg-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.eg-crumbs li { display: inline-flex; align-items: center; gap: 2px; }
+.eg-crumbs li > .eg-icon { color: var(--ink-secondary); }
+.eg-crumbs__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: calc(28px * var(--ui-scale));
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  cursor: pointer;
+}
+.eg-crumbs__link:hover { background: var(--surface-chip); color: var(--ink-primary); }
+.eg-crumbs__link .eg-icon { color: inherit; }
+.eg-crumbs__current { padding: 0 var(--space-2); color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-12); font-weight: 500; }
+
+.eg-divider { height: 1px; background: var(--stroke-idle); }
+.eg-divider--label { display: flex; align-items: center; gap: var(--space-3); height: auto; background: none; }
+.eg-divider--label::before,
+.eg-divider--label::after { content: ''; flex: 1; height: 1px; background: var(--stroke-idle); }
+.eg-divider--label > span { color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-12); font-weight: 500; }
+
+/* ---- table ----------------------------------------------------------- */
+.eg-tablewrap { width: 100%; overflow-x: auto; }
+.eg-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.eg-table th {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--stroke-idle);
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.eg-table td {
+  padding: calc(10px * var(--ui-scale)) var(--space-3);
+  border-bottom: 1px solid var(--stroke-idle);
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  line-height: calc(var(--fs-14) * 1.5);
+}
+.eg-table tbody tr { transition: background-color var(--dur-fast) var(--ease-smooth); }
+.eg-table tbody tr:hover { background: var(--surface-chip); }
+.eg-table .eg-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ============================================================ glass */
+/* The one translucent surface. Headers, menus, tooltips, toasts and dialogs
+   all sit on it; there is no second "floating" recipe. */
+.eg-header {
+  flex-direction: row;
+  align-items: center;
+  min-height: var(--header-h);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+}
+.eg-header--icon {
+  /* A circle of the bar's glass around one ghost button: as tall as the
+     bar, and as wide. It is a pill, not an ellipse: when what it holds
+     widens (search, opened) the ends stay round and it unfolds into a pill
+     the bar's height, and it folds back to the circle when that closes. */
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  min-width: var(--header-h);
+  padding: calc((var(--header-h) - var(--control-h)) / 2 - var(--stroke-w));
+}
+/* Search opened in the circle: the field unfolds from the button's width. */
+.eg-header--icon .eg-search {
+  width: calc(320px * var(--ui-scale));
+  animation: eg-unfold var(--dur-base) var(--ease-smooth);
+}
+@keyframes eg-unfold { from { width: var(--control-h); } }
+/* The story pill beside the round buttons: the title, and the open
+   subscenario under it with the chevron beside it; it opens the dropdown
+   that renames and switches both. */
+.eg-storypill {
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
+  color: var(--ink-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.eg-storypill:hover { filter: brightness(0.97); }
+.eg-storypill:focus-visible { outline: var(--stroke-w) solid var(--stroke-active); outline-offset: 2px; }
+.eg-storypill .eg-icon { flex: none; color: var(--ink-secondary); }
+.eg-storypill__line { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.eg-storypill__text { display: flex; flex-direction: column; min-width: 0; }
+.eg-storypill__title,
+.eg-storypill__sub { max-width: calc(280px * var(--ui-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eg-storypill__title { font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.4); }
+.eg-storypill__sub { color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-12); font-weight: 500; line-height: calc(var(--fs-12) * 1.4); }
+/* Fields at the top of a dropdown: a title to rename, above the items. */
+.eg-dropmenu__fields { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); }
+.eg-dropmenu__fields .eg-nfield__label { font-size: var(--fs-12); color: var(--ink-secondary); }
+.eg-dropmenu__fields .eg-textinput { height: var(--field-h); border-radius: var(--radius-field); }
+.eg-dropmenu__fields .eg-nfield { gap: var(--space-1); }
+.eg-header__title { color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.5); }
+.eg-header__divider { flex: none; width: 1px; height: calc(24px * var(--ui-scale)); margin: 0 var(--space-1); background: var(--stroke-idle); }
+
+/* ============================================================ classic tab track */
+/* Pill triggers in a recessed trough. The active one is a white pill set
+   into it; in dark the trough stays dark and the pill lifts. */
+.eg-tabtrack {
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  height: var(--control-h);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--surface-recessed);
+}
+.eg-tabtrack .eg-tab { height: calc(32px * var(--ui-scale)); }
+.eg-tabtrack .eg-tab--active { background: var(--surface-white); box-shadow: var(--shadow-tab-active); }
+
+/* ============================================================ troughs and knobs */
+/* Checkbox, radio, switch, slider, progress and search share one grammar:
+   a recessed trough, and a white glass knob set into it (the active-tab pill). */
+
+.eg-check {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  cursor: pointer;
+}
+.eg-check__box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--mark);
+  height: var(--mark);
+  border-radius: var(--radius-mark);
+  background: var(--surface-recessed);
+  box-shadow: var(--shadow-trough), inset 0 0 0 max(1px, calc(1.5px * var(--ui-stroke))) var(--ink-tint);
+  color: var(--ink-primary);
+  transition: background-color var(--dur-base) var(--ease-smooth), box-shadow var(--dur-base) var(--ease-smooth);
+}
+.eg-check__box .eg-icon { display: none; color: inherit; stroke-width: 3; }
+.eg-check:hover .eg-check__box { box-shadow: var(--shadow-trough), inset 0 0 0 max(1px, calc(1.5px * var(--ui-stroke))) var(--stroke-hover); }
+.eg-check input:checked + .eg-check__box,
+.eg-check input:indeterminate + .eg-check__box { background: var(--surface-white); box-shadow: inset 0 0 0 max(1px, calc(2px * var(--ui-stroke))) var(--ink-tint), var(--shadow-tab-active); }
+.eg-check input:checked + .eg-check__box .eg-icon:first-child { display: block; }
+.eg-check input:indeterminate + .eg-check__box .eg-icon:last-child { display: block; }
+.eg-check input:focus-visible + .eg-check__box,
+.eg-switch input:focus-visible ~ .eg-switch__track,
+.eg-search:focus-within .eg-search__pill {
+  outline: var(--stroke-w) solid var(--ink-primary);
+  outline-offset: 2px;
+}
+.eg-radio__box { border-radius: 50%; }
+/* Selected: a glass knob with an ink centre. */
+.eg-radio__box::after {
+  content: '';
+  width: calc(14px * var(--ui-scale));
+  height: calc(14px * var(--ui-scale));
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--ink-primary) 0 calc(3.5px * var(--ui-scale)), var(--surface-white) calc(4px * var(--ui-scale)));
+  box-shadow: var(--shadow-tab-active);
+  transform: scale(0);
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+.eg-radio input:checked + .eg-radio__box { background: var(--surface-recessed); box-shadow: var(--shadow-trough), inset 0 0 0 max(1px, calc(1.5px * var(--ui-stroke))) var(--ink-secondary); }
+.eg-radio input:checked + .eg-radio__box::after { transform: scale(1); }
+.eg-radiogroup { display: flex; flex-direction: column; }
+.eg-radiogroup--inline { flex-direction: row; flex-wrap: wrap; gap: var(--space-4); }
+
+.eg-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-h);
+  cursor: pointer;
+}
+.eg-switch__track {
+  position: relative;
+  flex: none;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  border-radius: var(--radius-pill);
+  background: var(--surface-recessed);
+  box-shadow: var(--shadow-trough), inset 0 0 0 max(1px, calc(1.5px * var(--ui-stroke))) var(--ink-tint);
+  transition: background-color var(--dur-base) var(--ease-smooth);
+}
+.eg-switch__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: grid;
+  place-items: center;
+  width: calc(20px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
+  border-radius: 50%;
+  background: var(--surface-white);
+  box-shadow: var(--shadow-tab-active);
+  color: var(--ink-primary);
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+.eg-switch__knob .eg-icon { color: inherit; stroke-width: 3; opacity: 0; transition: opacity var(--dur-base) var(--ease-smooth); }
+.eg-switch input:checked ~ .eg-switch__track { background: var(--ink-primary); box-shadow: var(--shadow-trough); }
+.eg-switch input:checked ~ .eg-switch__track .eg-switch__knob { transform: translateX(calc(20px * var(--ui-scale))); }
+.eg-switch input:checked ~ .eg-switch__track .eg-icon { opacity: 1; }
+
+.eg-slider { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; }
+.eg-slider__head { display: flex; justify-content: space-between; align-items: baseline; }
+.eg-slider__label { color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.5); }
+.eg-slider__value { color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-12); font-weight: 500; font-variant-numeric: tabular-nums; }
+/* Slider and progress share one rail: a hairline carrying a blue light trail.
+   The trail sits flat on the track and grows upward only - everything above
+   the line, nothing below. Four layers, back to front:
+     haze   a wide, very soft wash
+     glow   a tight halo hugging the line
+     soft   the line out of focus, where the trail starts
+     line   the sharp wedge, a point at the start, rail-peak at the value
+   Soft and line cross-fade, so the start is blurred and the end is crisp.
+   The slider's fill is a real element behind the native input; its thumb
+   stays the glass knob. */
+.eg-rail { position: relative; display: flex; align-items: center; height: calc(24px * var(--ui-scale)); }
+.eg-rail::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--track-h);
+  transform: translateY(-50%);
+  border-radius: var(--radius-pill);
+  background: var(--ink-tint);
+}
+.eg-rail__fill {
+  --eg-fill: var(--accent-glow);
+  position: absolute;
+  left: 0;
+  bottom: calc(50% - var(--track-h) / 2);
+  height: var(--rail-peak);
+  /* Cut everything at the line's bottom edge: the light only rises. */
+  clip-path: inset(-48px -48px 0 -48px);
+  pointer-events: none;
+}
+.eg-rail__fill::before,
+.eg-rail__fill::after,
+.eg-rail__soft,
+.eg-rail__line { content: ''; position: absolute; left: 0; right: 0; bottom: 0; }
+.eg-rail__fill::before {
+  height: calc(20px * var(--ui-scale));
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eg-fill) min(100%, calc(14% * var(--rail-strength, 1))), transparent) 60%);
+  filter: blur(18px);
+}
+.eg-rail__fill::after {
+  height: calc(8px * var(--ui-scale));
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eg-fill) min(100%, calc(28% * var(--rail-strength, 1))), transparent) 40%);
+  filter: blur(6px);
+}
+.eg-rail__soft {
+  height: var(--rail-peak);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eg-fill) min(100%, calc(44% * var(--rail-strength, 1))), transparent) 25%, transparent 70%);
+  filter: blur(5px);
+}
+/* The wedge is drawn on the line's ::before and blurred on the line itself:
+   a filter on the clipped element would be clipped straight back to hard
+   edges. */
+.eg-rail__line { top: 0; filter: blur(1.25px); }
+.eg-rail__line::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 15%, color-mix(in srgb, var(--eg-fill) min(100%, calc(72% * var(--rail-strength, 1))), transparent) 60%);
+  clip-path: polygon(0 100%, 100% 0, 100% 100%);
+}
+/* A toned fill (a task that stopped partway) is a plateau instead: it rises,
+   holds, and dies back to the hairline before its end. */
+.eg-rail__fill[data-tone]::before { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eg-fill) min(100%, calc(14% * var(--rail-strength, 1))), transparent) 22%, color-mix(in srgb, var(--eg-fill) min(100%, calc(14% * var(--rail-strength, 1))), transparent) 78%, transparent); }
+.eg-rail__fill[data-tone]::after { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eg-fill) min(100%, calc(28% * var(--rail-strength, 1))), transparent) 20%, color-mix(in srgb, var(--eg-fill) min(100%, calc(28% * var(--rail-strength, 1))), transparent) 80%, transparent); }
+.eg-rail__fill[data-tone] .eg-rail__line::before {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eg-fill) min(100%, calc(72% * var(--rail-strength, 1))), transparent) 18%, color-mix(in srgb, var(--eg-fill) min(100%, calc(72% * var(--rail-strength, 1))), transparent) 82%, transparent);
+  /* Cosine-eased shoulders over the outer quarters, flat between. */
+  clip-path: polygon(0.00% 100.00%, 0.62% 99.85%, 1.25% 99.38%, 1.88% 98.62%, 2.50% 97.55%, 3.12% 96.19%, 3.75% 94.55%, 4.38% 92.63%, 5.00% 90.45%, 5.62% 88.02%, 6.25% 85.36%, 6.88% 82.47%, 7.50% 79.39%, 8.12% 76.12%, 8.75% 72.70%, 9.38% 69.13%, 10.00% 65.45%, 10.62% 61.67%, 11.25% 57.82%, 11.88% 53.92%, 12.50% 50.00%, 13.12% 46.08%, 13.75% 42.18%, 14.37% 38.33%, 15.00% 34.55%, 15.62% 30.87%, 16.25% 27.30%, 16.88% 23.88%, 17.50% 20.61%, 18.12% 17.53%, 18.75% 14.64%, 19.38% 11.98%, 20.00% 9.55%, 20.62% 7.37%, 21.25% 5.45%, 21.88% 3.81%, 22.50% 2.45%, 23.12% 1.38%, 23.75% 0.62%, 24.38% 0.15%, 25.00% 0.00%, 75.00% 0.00%, 75.62% 0.15%, 76.25% 0.62%, 76.88% 1.38%, 77.50% 2.45%, 78.12% 3.81%, 78.75% 5.45%, 79.38% 7.37%, 80.00% 9.55%, 80.62% 11.98%, 81.25% 14.64%, 81.88% 17.53%, 82.50% 20.61%, 83.12% 23.88%, 83.75% 27.30%, 84.38% 30.87%, 85.00% 34.55%, 85.62% 38.33%, 86.25% 42.18%, 86.88% 46.08%, 87.50% 50.00%, 88.12% 53.92%, 88.75% 57.82%, 89.38% 61.67%, 90.00% 65.45%, 90.62% 69.13%, 91.25% 72.70%, 91.88% 76.12%, 92.50% 79.39%, 93.12% 82.47%, 93.75% 85.36%, 94.38% 88.02%, 95.00% 90.45%, 95.62% 92.63%, 96.25% 94.55%, 96.88% 96.19%, 97.50% 97.55%, 98.12% 98.62%, 98.75% 99.38%, 99.38% 99.85%, 100.00% 100.00%);
+}
+/* On the dark ground the same light reads dim, so every layer of it burns
+   stronger there: the hue stays exact, only its strength rises. */
+[data-theme="dark"] { --rail-strength: 1.6; }
+.eg-slider { --eg-pct: 0%; }
+.eg-slider .eg-rail__fill { width: var(--eg-pct); }
+.eg-slider__input {
+  position: relative;
+  width: 100%;
+  height: calc(24px * var(--ui-scale));
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.eg-slider__input::-webkit-slider-runnable-track { height: calc(22px * var(--ui-scale)); background: transparent; }
+.eg-slider__input::-moz-range-track { height: calc(22px * var(--ui-scale)); background: transparent; }
+.eg-slider__input::-moz-range-progress { background: transparent; }
+.eg-slider__input::-webkit-slider-thumb {
+  width: calc(22px * var(--ui-scale));
+  height: calc(22px * var(--ui-scale));
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: 50%;
+  background: var(--surface-white);
+  box-shadow: var(--shadow-control), var(--shadow-tab-active);
+  -webkit-appearance: none;
+}
+.eg-slider__input::-moz-range-thumb {
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: 50%;
+  background: var(--surface-white);
+  box-shadow: var(--shadow-control), var(--shadow-tab-active);
+}
+.eg-slider__input:disabled { cursor: not-allowed; }
+.eg-slider__input:focus-visible { outline: none; }
+.eg-slider__input:focus-visible::-webkit-slider-thumb { outline: var(--stroke-w) solid var(--ink-primary); outline-offset: 2px; }
+.eg-slider__input:focus-visible::-moz-range-thumb { outline: var(--stroke-w) solid var(--ink-primary); outline-offset: 2px; }
+
+.eg-progress .eg-rail { height: calc(16px * var(--ui-scale)); }
+/* The sweep must stay inside the track without slicing its light. Its rail
+   grows upward to hold the haze (same 16px of layout), and a mask fades the
+   ends softly; a second mask layer keeps the track hairline itself solid. */
+.eg-progress--indeterminate .eg-rail {
+  height: calc(64px * var(--ui-scale));
+  margin-top: calc(-48px * var(--ui-scale));
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent), linear-gradient(#000, #000);
+  mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent), linear-gradient(#000, #000);
+  -webkit-mask-size: 100% 100%, 100% var(--track-h);
+  mask-size: 100% 100%, 100% var(--track-h);
+  -webkit-mask-position: 0 0, 0 calc(100% - calc(7px * var(--ui-scale)));
+  mask-position: 0 0, 0 calc(100% - calc(7px * var(--ui-scale)));
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.eg-progress--indeterminate .eg-rail::before { top: auto; bottom: calc(7px * var(--ui-scale)); transform: none; }
+.eg-progress--indeterminate .eg-rail__fill { bottom: calc(7px * var(--ui-scale)); }
+.eg-progress .eg-rail__fill { transition: width var(--dur-slow) var(--ease-smooth); }
+.eg-progress--indeterminate .eg-rail__fill {
+  width: 40%;
+  animation: eg-indeterminate 1.4s var(--ease-smooth) infinite;
+}
+.eg-progress--indeterminate .eg-rail__fill::before { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eg-fill) min(100%, calc(14% * var(--rail-strength, 1))), transparent) 60%, transparent); }
+.eg-progress--indeterminate .eg-rail__fill::after { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--eg-fill) min(100%, calc(28% * var(--rail-strength, 1))), transparent) 60%, transparent); }
+.eg-progress--indeterminate .eg-rail__line::before {
+  background: linear-gradient(90deg, transparent 15%, color-mix(in srgb, var(--eg-fill) min(100%, calc(72% * var(--rail-strength, 1))), transparent) 60%, transparent);
+  clip-path: polygon(0 100%, 75% 0, 100% 100%);
+}
+
+/* Search: a white pill, the control height, its shadow the only edge. */
+.eg-search {
+  display: flex;
+  height: var(--control-h);
+  border-radius: var(--radius-pill);
+}
+.eg-search__pill {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 calc(8px * var(--ui-scale)) 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--surface-white);
+  box-shadow: var(--shadow-tab-active);
+}
+.eg-search__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-14);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.eg-search__input::placeholder { color: var(--ink-secondary); opacity: 1; }
+.eg-search__input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.eg-search__clear {
+  display: grid;
+  place-items: center;
+  width: calc(24px * var(--ui-scale));
+  height: calc(24px * var(--ui-scale));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-control);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.eg-search__clear .eg-icon { color: inherit; }
+
+/* ============================================================ kbd */
+/* A 2px hard shadow in the border colour: a key seen from a seat at the desk. */
+.eg-kbds { display: inline-flex; gap: calc(3px * var(--ui-scale)); padding-bottom: 2px; }
+.eg-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: calc(20px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
+  padding: 0 calc(5px * var(--ui-scale));
+  border: 1px solid var(--ink-tint);
+  border-radius: var(--radius-mark);
+  background: var(--surface-white);
+  box-shadow: 0 max(1px, calc(2px * var(--ui-stroke))) 0 var(--ink-tint);
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================ badge */
+/* Text is always ink-primary; the dot and the tint carry the colour. */
+.eg-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-recessed);
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.eg-badge__dot { width: calc(6px * var(--ui-scale)); height: calc(6px * var(--ui-scale)); border-radius: 50%; }
+.eg-badge--info { background: color-mix(in srgb, var(--status-info) 12%, transparent); }
+.eg-badge--success { background: color-mix(in srgb, var(--status-success) 12%, transparent); }
+.eg-badge--warning { background: color-mix(in srgb, var(--status-warning) 12%, transparent); }
+.eg-badge--danger { background: color-mix(in srgb, var(--status-danger) 12%, transparent); }
+.eg-badge--info .eg-badge__dot { background: var(--status-info); }
+.eg-badge--success .eg-badge__dot { background: var(--status-success); }
+.eg-badge--warning .eg-badge__dot { background: var(--status-warning); }
+.eg-badge--danger .eg-badge__dot { background: var(--status-danger); }
+.eg-badge--hue { background: var(--eg-badge-bg); }
+.eg-badge--hue .eg-badge__dot { background: var(--eg-badge-dot); }
+
+/* ============================================================ avatar */
+/* Opaque: a hue mixed into the top surface, never a see-through tint. */
+.eg-avatar {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--avatar-md);
+  height: var(--avatar-md);
+  border-radius: 50%;
+  background: var(--eg-avatar-bg, var(--ink-tint));
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1;
+}
+.eg-avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.eg-avatar--sm { width: var(--avatar-sm); height: var(--avatar-sm); font-size: var(--fs-10); }
+.eg-avatar--lg { width: var(--avatar-lg); height: var(--avatar-lg); font-size: var(--fs-14); }
+.eg-avatar--more { background: var(--ink-tint); color: var(--ink-primary); }
+.eg-avatar__status {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: calc(10px * var(--ui-scale));
+  height: calc(10px * var(--ui-scale));
+  border-radius: 50%;
+  box-shadow: 0 0 0 max(1px, calc(2px * var(--ui-stroke))) var(--surface-white);
+}
+.eg-avatarstack { display: inline-flex; }
+.eg-avatarstack > .eg-avatar { box-shadow: 0 0 0 max(1px, calc(2px * var(--ui-stroke))) var(--surface-white); }
+.eg-avatarstack > .eg-avatar + .eg-avatar { margin-left: calc(-8px * var(--ui-scale)); }
+
+/* ============================================================ layout & app */
+/* Added for the Svelte editor. Glue between components, and the frame the
+   editor's chrome floats in. Every gap is a space token. */
+
+/* Native controls (a select's open list, scrollbars, the colour picker)
+   follow the theme. */
+:root, [data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+
+.eg-stack { display: flex; flex-direction: column; min-width: 0; }
+.eg-row { display: flex; align-items: center; min-width: 0; }
+.eg-row--wrap { flex-wrap: wrap; }
+.eg-grid { display: grid; grid-template-columns: repeat(var(--eg-cols, 2), minmax(0, 1fr)); container-type: inline-size; }
+@container (max-width: 360px) { .eg-grid > * { grid-column: 1 / -1; } }
+.eg-stack[data-gap="0"], .eg-row[data-gap="0"], .eg-grid[data-gap="0"] { gap: 0; }
+.eg-stack[data-gap="1"], .eg-row[data-gap="1"], .eg-grid[data-gap="1"] { gap: var(--space-1); }
+.eg-stack[data-gap="1-5"], .eg-row[data-gap="1-5"], .eg-grid[data-gap="1-5"] { gap: var(--space-1-5); }
+.eg-stack[data-gap="2"], .eg-row[data-gap="2"], .eg-grid[data-gap="2"] { gap: var(--space-2); }
+.eg-stack[data-gap="3"], .eg-row[data-gap="3"], .eg-grid[data-gap="3"] { gap: var(--space-3); }
+.eg-stack[data-gap="4"], .eg-row[data-gap="4"], .eg-grid[data-gap="4"] { gap: var(--space-4); }
+.eg-stack[data-gap="6"], .eg-row[data-gap="6"], .eg-grid[data-gap="6"] { gap: var(--space-6); }
+.eg-align-start { align-items: flex-start; }
+.eg-align-center { align-items: center; }
+.eg-align-end { align-items: flex-end; }
+.eg-align-stretch { align-items: stretch; }
+.eg-justify-start { justify-content: flex-start; }
+.eg-justify-between { justify-content: space-between; }
+.eg-justify-end { justify-content: flex-end; }
+.eg-justify-center { justify-content: center; }
+/* A child that takes the remaining room in a Row. */
+.eg-grow { flex: 1 1 auto; min-width: 0; }
+
+.eg-text { margin: 0; overflow-wrap: anywhere; }
+/* One variant per type style in tokens.json. */
+.eg-text--title { color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-16); font-weight: 500; line-height: 1.4; }
+.eg-text--label { color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.5); }
+.eg-text--prose { color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; line-height: calc(var(--fs-14) * 1.5); }
+.eg-text--caption { color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-12); font-weight: 500; line-height: 1.35; }
+.eg-text--micro { color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-11); font-weight: 500; line-height: 1.4; }
+.eg-text--section-title { color: var(--ink-secondary); font-family: var(--font-display); font-size: var(--fs-12); font-weight: 500; line-height: 1.4; }
+.eg-text--body { color: var(--ink-primary); font-family: var(--font-body); font-size: var(--fs-14); font-weight: 400; line-height: 1.5; white-space: pre-wrap; }
+
+/* The editor frame: three layers, back to front. The ground (`--dock-fill`)
+   with the nav rail on its right edge; the inspector flyout lying still
+   against the rail; and the stage, a white card whose right edge slides.
+   Closed, the stage reaches the rail and covers the flyout; opening slides
+   that edge left to uncover it. The stage's left side, its chrome and the
+   graph never move. Chrome floats space-6 in from the stage's edges. */
+.eg-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  /* The ground, under everything: the rail's colour, and what the flyout's
+     rounded corner shows. */
+  background: var(--dock-fill);
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  --eg-shell-gap: var(--space-6);
+  /* The bottom row sits right on the canvas edge, as the React editor has it. */
+  --eg-shell-edge: var(--space-2);
+  --eg-shell-bottom: calc(84px * var(--ui-scale));
+  /* How far the stage's right edge stands in from the shell's: the rail's
+     width when docked, and the flyout's too while it is open. */
+  --eg-shell-reveal: 0px;
+}
+.eg-shell--docked { --eg-shell-reveal: var(--navrail-w); }
+.eg-shell--docked.eg-shell--open { --eg-shell-reveal: calc(var(--navrail-w) + var(--eg-flyout-w, 0px)); }
+.eg-shell--no-toolbar { --eg-shell-bottom: var(--space-6); }
+/* The stage: the top layer. Svelte Flow fits to this box, so nothing else
+   reserves room for the flyout. It rounds only its top corner facing the
+   dock and casts shadow-stage onto whatever lies beside it. */
+.eg-shell__stage {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: var(--eg-shell-reveal);
+  z-index: 1;
+  border-radius: 0 var(--radius-panel) 0 0;
+  background: var(--stage-fill);
+  box-shadow: var(--shadow-stage);
+}
+/* The two cards, the stage and the docked flyout, each carry a stroke-card
+   hairline. It is drawn over the card rather than as its border, so it
+   takes no room: the canvas, the chrome and the flyout's rows sit exactly
+   where they would without it. The rail has none. */
+.eg-shell__stage::after,
+.eg-shell__dock > .eg-sidebar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border: var(--stroke-w) solid var(--stroke-card);
+  border-radius: inherit;
+  pointer-events: none;
+}
+/* The bar: a strip of the ground across the top, --scenebar-h tall, holding
+   the scene tabs. The stage and the dock (flyout and rail) both start under
+   it, so the canvas and the sidebar are the same height. */
+.eg-shell--bar .eg-shell__stage,
+.eg-shell--bar .eg-shell__dock { top: var(--scenebar-h); }
+.eg-shell__bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* Over the stage, so a dropdown from the bar opens over the canvas. */
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: var(--scenebar-h);
+  padding: 0 var(--space-2);
+  background: var(--dock-fill);
+}
+.eg-shell__bar .eg-tab { height: calc(32px * var(--ui-scale)); }
+/* The file bar on the strip: the file menu, the search, the story's title
+   and the scene tabs, left to right. Everything on it is the tabs' 32px,
+   so it sits in the strip with the same air above and below. */
+.eg-filebar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.eg-shell__bar .eg-btn,
+.eg-shell__bar .eg-search,
+.eg-shell__bar .eg-titlefield__text,
+.eg-shell__bar .eg-titlefield__input { height: calc(32px * var(--ui-scale)); }
+.eg-shell__bar .eg-btn--iconOnly { width: calc(32px * var(--ui-scale)); padding: 0; }
+/* Search, opened, unfolds from the button's width into a pill. */
+.eg-filebar .eg-search {
+  width: calc(320px * var(--ui-scale));
+  animation: eg-unfold-bar var(--dur-base) var(--ease-smooth);
+}
+@keyframes eg-unfold-bar { from { width: calc(32px * var(--ui-scale)); } }
+.eg-filebar__title { display: inline-flex; margin: 0 var(--space-2) 0 var(--space-1); }
+.eg-filebar__graph .eg-icon { color: var(--ink-secondary); }
+/* Only opening and closing slide the edge; dragging the flyout's width
+   follows the pointer exactly. */
+.eg-shell--sliding .eg-shell__stage { transition: right var(--dur-base) var(--ease-smooth); }
+/* Only the stage's shadow fades, never the flyout's. The flyout's sits on the
+   rail exactly where the stage's does while closed, so the stage's shadow
+   starts from nothing as the edge leaves the rail, and goes back to nothing
+   as it returns, held there while the flyout is still under it: the flyout
+   leaves in the same style pass that brings the stage's shadow back, so one
+   shadow hands over to the other with no frame of two, or none. */
+.eg-shell--sliding.eg-shell--open .eg-shell__stage { animation: eg-shell-cast-in var(--dur-base) var(--ease-smooth); }
+.eg-shell:not(.eg-shell--open):has(> .eg-shell__dock > .eg-sidebar) .eg-shell__stage {
+  animation: eg-shell-cast-out var(--dur-base) var(--ease-smooth) both;
+}
+@keyframes eg-shell-cast-in { from { box-shadow: 0 0 0 transparent; } }
+@keyframes eg-shell-cast-out { to { box-shadow: 0 0 0 transparent; } }
+.eg-shell__canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.eg-dots {
+  background-color: var(--stage-fill);
+  background-image: radial-gradient(circle, var(--ink-tint) 1px, transparent 1.5px);
+  background-size: 20px 20px;
+}
+.eg-shell__slot { position: absolute; z-index: 5; display: flex; gap: var(--space-2); pointer-events: none; }
+.eg-shell__slot > * { pointer-events: auto; }
+.eg-shell__topLeft { top: var(--eg-shell-gap); left: var(--eg-shell-gap); flex-direction: column; align-items: flex-start; max-width: calc(100% - 2 * var(--eg-shell-gap)); }
+.eg-shell__topCenter { top: var(--eg-shell-gap); left: 50%; transform: translateX(-50%); }
+.eg-shell__bottomLeft { bottom: var(--eg-shell-edge); left: var(--eg-shell-gap); flex-direction: column; align-items: flex-start; }
+/* The bottom centre spans the stage and centres what it holds, so the
+   toolbar has the stage's whole width to lay out in. (Placed at left: 50%
+   and pulled back by half, it was only ever offered the right half, and
+   wrapped into rows with room to spare.) It keeps clear, on both sides so it
+   stays centred, of whatever sits level with it in the bottom corners:
+   CanvasShell measures that into --eg-shell-clear. */
+.eg-shell__bottomCenter {
+  bottom: var(--eg-shell-edge);
+  left: 0;
+  right: 0;
+  justify-content: center;
+  padding: 0 max(var(--eg-shell-gap), var(--eg-shell-clear, 0px));
+}
+.eg-shell__bottomCenter > * { min-width: 0; }
+.eg-shell__bottomCorner { right: var(--eg-shell-gap); bottom: var(--eg-shell-edge); flex-direction: column; align-items: flex-end; }
+.eg-shell__bottomRight { right: var(--eg-shell-gap); bottom: var(--eg-shell-bottom); flex-direction: column; align-items: flex-end; }
+/* The dock: the back layers, the nav rail on the right edge and the flyout
+   against it, laid out from the right under the stage. */
+.eg-shell__dock {
+  position: absolute;
+  inset: 0;
+  /* No stacking context of its own: a rail tooltip opens leftwards over the
+     stage, and must outrank it rather than stay trapped beneath it. */
+  z-index: auto;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--dock-fill);
+  /* Controls in the dock sit a shade off its fill, the way the canvas's sit
+     off the canvas: one grey, dock-chip, for selection, hover and default
+     buttons alike, darker than the dock in light and lighter in dark, never
+     the canvas's own lighter surfaces inverted against it. */
+  --surface-chip: var(--dock-chip);
+  --surface-recessed: var(--dock-chip);
+  /* Restated too: tokens.css aliases it to --surface-recessed on :root, and
+     an alias resolves there, so it would keep the canvas's value. */
+  --surface-control: var(--dock-chip);
+}
+/* The flyout: a card like the stage, a step below it in fill
+   (`--flyout-fill`), rounding its top corner toward the rail and casting the
+   same shadow onto it. Full height, since the stage's toolbar never reaches
+   it. It stays exactly as it is while the stage slides over it (the stage's
+   shadow is the one that fades), and it is gone once covered.
+   It reaches a corner's width further left than its content, under the
+   stage, so the stage's rounded corner shows the flyout's own fill rather
+   than the ground behind it. That strip lies wholly under the stage except
+   where the corner curves away, and so does the shadow it casts leftwards. */
+.eg-shell__dock > .eg-sidebar {
+  flex: 0 0 auto;
+  box-sizing: content-box;
+  height: 100%;
+  min-height: 0;
+  margin-left: calc(-1 * var(--radius-panel));
+  padding-left: var(--radius-panel);
+  border-width: 0;
+  border-radius: 0 var(--radius-panel) 0 0;
+  box-shadow: var(--shadow-stage);
+  background: transparent;
+}
+/* What is laid over the flyout starts where its content does, past the
+   strip under the stage. */
+.eg-shell__dock > .eg-sidebar > .eg-sidebar__resize { left: calc(var(--radius-panel) - 2px); }
+/* The sidebar's own fill lives on an inner blur layer, normally
+   `--surface-glass`. Docked, it takes the flyout's fill instead. */
+.eg-shell__dock .eg-sidebar__blur { background: var(--flyout-fill); }
+/* The header keeps Ghost's progressive blur here, the one place Quiet blurs:
+   rows scrolling under it soften and fade under a tint of the flyout's fill
+   that thins to nothing, rather than stopping at a hard edge. */
+.eg-shell__dock .eg-sbheader__blur { display: block; }
+.eg-shell__dock .eg-sbheader__tint {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--flyout-fill) 72%, transparent) 50%, transparent 100%);
+}
+.eg-shell__dock > .eg-navrail { align-self: stretch; background: transparent; }
+/* Docked, the flyout's first row lines up with the rail's first button
+   (both centred space-3 + half a control from the top), and its rows and body
+   stand further in from the stage, space-6 on the left. The row padding still
+   totals headerHeight()'s 24px, so the body clears the header exactly. */
+.eg-shell__dock .eg-sbheader { top: 0; left: var(--radius-panel); right: 0; }
+.eg-shell__dock .eg-sbheader__rows { padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6); }
+/* With no header row (a tab of one section), the body starts level with the
+   top of the rail's first button. A header row's height overrides this. */
+.eg-shell__dock .eg-sidebar__body { padding-top: var(--space-3); padding-left: var(--space-6); }
+
+/* Zoom controls: the toolbar cluster, stood on end. */
+.eg-zoom {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: var(--radius-control);
+  background: var(--surface-glass);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+}
+.eg-zoom__btn { color: var(--ink-secondary); }
+.eg-zoom__btn:hover { background: var(--surface-chip); color: var(--ink-primary); }
+.eg-zoom__btn .eg-icon { color: inherit; }
+
+/* Mini map: one white card, nodes in their hue, the view outlined. No inner
+   fill: the plot is the card, its corners concentric with the card's. */
+.eg-minimap {
+  display: inline-flex;
+  padding: var(--space-1);
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: var(--radius-control);
+  background: var(--surface-white);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+}
+/* The plot clips itself; the card does not, so a zoom button's tooltip can
+   rise above it. */
+.eg-minimap { position: relative; }
+.eg-minimap__plot { position: relative; overflow: hidden; border-radius: calc(var(--radius-control) - var(--space-1) - var(--stroke-w)); }
+/* With controls, the zoom buttons float over the map's right edge, inside the
+   same card: glass discs, so they read over any colour beneath. */
+.eg-minimap__zoom {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--space-1) + var(--space-1));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  transform: translateY(-50%);
+}
+.eg-minimap__zoom .eg-zoom__btn {
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+}
+.eg-minimap__zoom .eg-zoom__btn:hover { background: var(--surface-chip); }
+.eg-minimap svg { display: block; }
+/* Blurred, the nodes melt into diffuse patches of their hue, drawn at full
+   strength so the colour survives the blur; the view's outline stays sharp. */
+.eg-minimap--blurred .eg-minimap__nodes { filter: blur(var(--blur-minimap)); }
+.eg-minimap__view { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.eg-minimap__node { fill: var(--eg-mm-hue, var(--hue-gray)); }
+.eg-minimap__frame { fill: none; stroke: var(--stroke-hover); stroke-width: var(--stroke-w); }
+
+/* Colour field: a round mark in a trough beside its hex value. */
+.eg-colorfield {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h);
+  padding: 0 var(--space-3) 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--surface-recessed);
+  cursor: pointer;
+}
+.eg-colorfield__input {
+  width: calc(var(--control-h) - 2 * var(--space-1));
+  height: calc(var(--control-h) - 2 * var(--space-1));
+  padding: 0;
+  border: var(--stroke-w) solid var(--stroke-edge);
+  border-radius: 50%;
+  background: none;
+  box-shadow: var(--shadow-tab-active);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.eg-colorfield__input::-webkit-color-swatch-wrapper { padding: 0; }
+.eg-colorfield__input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.eg-colorfield__input::-moz-color-swatch { border: 0; border-radius: 50%; }
+.eg-colorfield__input:focus-visible { outline: var(--stroke-w) solid var(--ink-primary); outline-offset: 2px; }
+.eg-colorfield__value { color: var(--ink-primary); font-family: var(--font-body); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+
+/* Native select: Select's trigger, drawn around a real <select>. */
+.eg-nselect { position: relative; display: inline-flex; min-width: 0; }
+.eg-nselect__control {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 calc(var(--space-3) + var(--icon-sm) + var(--space-2)) 0 var(--space-4);
+  border: var(--stroke-w) solid var(--stroke-idle);
+  border-radius: var(--radius-control);
+  background: var(--surface-white);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  font-size: var(--fs-14);
+  text-overflow: ellipsis;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: border-color var(--dur-base) var(--ease-smooth);
+}
+.eg-nselect__control:hover { border-color: var(--stroke-hover); }
+.eg-nselect__control:focus { border-color: var(--stroke-active); outline: none; }
+.eg-nselect__control:disabled { opacity: 0.48; cursor: not-allowed; }
+.eg-nselect > .eg-icon { position: absolute; top: 50%; right: var(--space-3); transform: translateY(-50%); pointer-events: none; }
+.eg-field--error .eg-nselect__control { border-color: var(--status-danger); }
+/* A select's list (Select's, and NativeSelect's, which opens the same list in
+   place of the platform's) hangs from its field: the field's lower corners
+   square off and the list carries its edge on down to rounded corners of the
+   field's own radius (--nselect-corner, read from the field as it opens), so
+   the two read as one shape that has grown to show every option. It unfolds
+   downward. The options' corners are the list's less its padding, as a field's
+   in a trough are. */
+.eg-nselect > .eg-icon { transition: transform var(--dur-base) var(--ease-smooth); }
+.eg-nselect--open > .eg-icon { transform: translateY(-50%) rotate(180deg); }
+.eg-nselect.eg-nselect--open > .eg-nselect__control,
+.eg-select.eg-select--open > .eg-select__trigger {
+  border-color: var(--stroke-active);
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.eg-nselect__menu {
+  position: absolute;
+  top: calc(100% - var(--stroke-w));
+  left: 0;
+  z-index: 30;
+  min-width: 100%;
+}
+.eg-nselect__menu > .eg-dropmenu,
+.eg-select__menu.eg-dropmenu {
+  min-width: 100%;
+  max-height: calc(360px * var(--ui-scale));
+  overflow-y: auto;
+  padding: var(--space-1-5);
+  border: var(--stroke-w) solid var(--stroke-active);
+  border-top-color: var(--stroke-idle);
+  border-radius: 0 0 var(--nselect-corner, var(--radius-control)) var(--nselect-corner, var(--radius-control));
+  background: var(--surface-white);
+  box-shadow: var(--shadow-hover);
+  animation: eg-nselect-unfold var(--dur-base) var(--ease-spring);
+}
+/* An option wider than the field: the list stands out past its right edge,
+   so that corner is rounded too. */
+.eg-nselect__menu--wide > .eg-dropmenu,
+.eg-select__menu--wide.eg-dropmenu { border-top-right-radius: var(--nselect-corner, var(--radius-control)); }
+.eg-nselect__menu .eg-dropmenu__item,
+.eg-select__menu .eg-dropmenu__item { flex: none; border-radius: max(0px, calc(var(--nselect-corner, var(--radius-control)) - var(--space-1-5))); }
+.eg-nselect__menu .eg-dropmenu__text { font-family: var(--font-body); font-weight: 400; white-space: nowrap; }
+@keyframes eg-nselect-unfold {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eg-nselect__menu > .eg-dropmenu,
+  .eg-select__menu.eg-dropmenu { animation: none; }
+}
+
+/* ============================================================ canvas, extended */
+/* The node the preview is playing: a status-success ring, outside the
+   selection ring so both read at once. */
+.eg-node--current { box-shadow: 0 0 0 max(1px, calc(2px * var(--ui-stroke))) var(--status-success), 0 0 0 max(3px, calc(6px * var(--ui-stroke))) color-mix(in srgb, var(--status-success) 24%, transparent), var(--shadow-panel); }
+.eg-node--selected.eg-node--current { box-shadow: 0 0 0 max(1px, calc(2px * var(--ui-stroke))) var(--accent-primary), 0 0 0 max(3px, calc(6px * var(--ui-stroke))) color-mix(in srgb, var(--status-success) 48%, transparent), var(--shadow-panel); }
+.eg-node__action--danger:hover { color: var(--ink-danger); }
+.eg-node__summary {
+  margin: 0;
+  padding: 0 var(--space-6) var(--space-3);
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-family: var(--font-body);
+  font-size: var(--fs-12);
+  line-height: calc(var(--fs-12) * 1.5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* An outcome with a meaning (success / failure, true / false) takes the
+   status hue on its tint and on its handle; plain options keep the node's. */
+.eg-ngroup--success { background: color-mix(in srgb, var(--status-success) 12%, transparent); --node-accent: var(--status-success); }
+.eg-ngroup--danger { background: color-mix(in srgb, var(--status-danger) 12%, transparent); --node-accent: var(--status-danger); }
+/* A selected connection: the primary, a stroke heavier. */
+.eg-edge--selected { stroke: var(--accent-primary); stroke-width: 3; }
+
+/* ============================================================ states, overlays */
+/* Added for the Svelte editor. */
+
+/* `hidden` wins over a component's own display, so a closed section body or
+   an empty search's clear button really leaves. */
+[class^="eg-"][hidden],
+[class*=" eg-"][hidden] { display: none !important; }
+
+/* No disabled variant in the source: controls fall to 32% opacity, as
+   Counter's steps do. */
+.eg-btn:disabled,
+.eg-iconbtn:disabled,
+.eg-cluster__btn:disabled,
+.eg-node__action:disabled,
+.eg-sbpill:disabled,
+.eg-tab:disabled { opacity: 0.32; cursor: not-allowed; filter: none; }
+
+/* Inside a list row's trough, fields switch to glass so they lift off it
+   rather than sinking in (SkillRow's inversion, for any field). */
+.eg-skillrow .eg-textinput,
+.eg-skillrow .eg-nselect__control,
+.eg-skillrow .eg-textarea { background: var(--surface-glass); border-color: transparent; }
+.eg-skillrow .eg-textinput:hover,
+.eg-skillrow .eg-nselect__control:hover { border-color: var(--stroke-hover); }
+.eg-skillrow .eg-textinput:focus,
+.eg-skillrow .eg-nselect__control:focus { border-color: var(--stroke-active); }
+/* ...and follow its corner: the trough's radius less its padding. */
+.eg-skillrow .eg-textinput,
+.eg-skillrow .eg-nselect__control,
+.eg-skillrow .eg-select__trigger,
+.eg-skillrow .eg-textarea,
+.eg-skillrow .eg-input { border-radius: var(--radius-nested); }
+
+/* A dialog opened as a native modal <dialog>: the element is only the
+   top-layer frame; the scrim is its backdrop. */
+dialog.eg-modal {
+  max-width: calc(100vw - 2 * var(--space-4));
+  max-height: calc(100vh - 2 * var(--space-4));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-primary);
+  overflow: visible;
+}
+dialog.eg-modal::backdrop {
+  background: var(--surface-scrim);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+dialog.eg-modal > .eg-dialog { max-height: calc(100vh - 2 * var(--space-4)); overflow: auto; }
+
+/* Fields you type into inside node content take the node field's geometry:
+   field-h tall, radius-field corners, on surface-field. */
+.eg-nfield .eg-textinput,
+.eg-nfield .eg-nselect__control,
+.eg-node__content .eg-textinput,
+.eg-node__content .eg-nselect__control { height: var(--field-h); border-radius: var(--radius-field); background: var(--surface-field); }
+.eg-nfield .eg-textarea,
+.eg-node__content .eg-textarea { min-height: calc(80px * var(--ui-scale)); border-radius: var(--radius-field); background: var(--surface-field); }
+.eg-node__content .eg-ngroup .eg-textinput,
+.eg-node__content .eg-ngroup .eg-nselect__control,
+.eg-node__content .eg-ngroup .eg-textarea { background: var(--surface-white); }
+/* A nested group inside a group: one step lighter, so depth stays legible. */
+.eg-ngroup .eg-ngroup { background: var(--surface-glass); }
+/* Text areas grow with what is typed, where the browser can; the minimum
+   height and the vertical resize stay. A control composed into a row with
+   others is the md size, control-h tall, even inside a node. */
+.eg-textarea { field-sizing: content; }
+.eg-node__content .eg-row .eg-textinput,
+.eg-node__content .eg-row .eg-nselect__control { height: var(--control-h); }
+/* The real input of a checkbox, radio or switch lies over its whole control,
+   transparent, so a pointer lands on the element that holds the state rather
+   than on the drawing of it. */
+.eg-check > input.eg-sr,
+.eg-switch > input.eg-sr {
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  clip: auto;
+  opacity: 0;
+  cursor: inherit;
+}
+.eg-switch { position: relative; }
+
+/* ============================================================ title field */
+/* An inline title: plain display text until pressed, then a field. */
+.eg-titlefield { display: inline-flex; align-items: center; min-width: 0; }
+.eg-titlefield__text {
+  max-width: calc(280px * var(--ui-scale));
+  height: var(--control-h);
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: none;
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+.eg-titlefield__text:hover { background: var(--surface-chip); }
+.eg-titlefield__input { width: calc(240px * var(--ui-scale)); }
+
+/* ============================================================ collapsible search */
+.eg-searchwrap { display: inline-flex; align-items: center; }
+.eg-searchwrap .eg-search { width: calc(320px * var(--ui-scale)); }
+
+/* ============================================================ page */
+/* A full page over the editor: settings, and later the project list. */
+.eg-page {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow-y: auto;
+  background: var(--surface-white);
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  scrollbar-gutter: stable;
+}
+.eg-page__bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: linear-gradient(180deg, var(--surface-glass) 50%, transparent);
+  backdrop-filter: blur(var(--blur-panel));
+  -webkit-backdrop-filter: blur(var(--blur-panel));
+  -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent);
+  mask-image: linear-gradient(180deg, #000 60%, transparent);
+}
+.eg-page__head,
+.eg-page__body {
+  max-width: calc(1152px * var(--ui-scale));
+  margin: 0 auto;
+  padding: 0 var(--space-6);
+}
+.eg-page__head { display: flex; align-items: center; gap: var(--space-3); height: calc(96px * var(--ui-scale)); }
+.eg-page__brand,
+.eg-page__title { color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-14); font-weight: 500; }
+.eg-page__body { display: flex; align-items: flex-start; gap: calc(32px * var(--ui-scale)); padding-top: var(--space-4); padding-bottom: calc(64px * var(--ui-scale)); }
+.eg-pagenav {
+  position: sticky;
+  top: calc(112px * var(--ui-scale));
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: calc(224px * var(--ui-scale));
+}
+.eg-pagenav__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-field);
+  background: none;
+  color: var(--ink-secondary);
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.eg-pagenav__item .eg-icon { color: inherit; }
+.eg-pagenav__item:hover { background: var(--surface-chip); color: var(--ink-primary); }
+/* The one place the page uses the primary: where you are. */
+.eg-pagenav__item--active,
+.eg-pagenav__item--active:hover {
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+  color: var(--accent-primary);
+  font-weight: 500;
+}
+.eg-pagenav__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eg-page__content { display: flex; flex: 1; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.eg-page__heading { margin: 0; color: var(--ink-primary); font-family: var(--font-display); font-size: var(--fs-16); font-weight: 500; }
+
+/* ============================================================ Quiet layer */
+/* Enigma Quiet UI: flat, neutral desktop-app chrome over the Ghost anatomy.
+   Opaque surfaces with 1px hairlines, selection shown by a grey fill, one
+   near-black primary, no blur anywhere. Placed last so it wins the cascade. */
+
+[class^="eg-"], [class*=" eg-"] { -webkit-font-smoothing: antialiased; }
+
+/* Idle icons are a soft grey; the control's own colour takes over when it is
+   hovered, selected or tinted (icons inside those inherit). */
+.eg-icon { color: var(--ink-muted); }
+.eg-iconbtn, .eg-sbtab, .eg-sbaction, .eg-cluster__more, .eg-section__chevron, .eg-skillrow__grip, .eg-zoom__btn, .eg-navrail__item { color: var(--ink-muted); }
+.eg-navrail__item:hover { background: var(--surface-recessed); color: var(--ink-primary); }
+.eg-navrail__item--active,
+.eg-navrail__item--active:hover { background: var(--surface-chip); color: var(--ink-primary); }
+
+/* No glass: every backdrop blur is off. */
+.eg-glass, .eg-btn--raised, .eg-btn--header, .eg-iconbtn--active, .eg-cluster,
+.eg-menu, .eg-sidebar__blur, .eg-sbtab--active, .eg-sbpill--active, .eg-sbmode,
+.eg-sbaction, .eg-tooltip, .eg-zoom {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.eg-sbheader__blur { display: none; }
+.eg-sbheader__tint { background: var(--surface-glass); }
+
+/* Titles keep a semibold; everything else speaks at 400-500. */
+.eg-dialog__title, .eg-node__title, .eg-page__title, .eg-page__heading,
+.eg-alert__title, .eg-toast__title, .eg-empty__title, .eg-text--title,
+.eg-header__title, .eg-ngroup__title { font-weight: 600; }
+.eg-dialog__text, .eg-empty__text, .eg-alert__text, .eg-text--prose { font-weight: 400; }
+.eg-section__title, .eg-dropmenu__label, .eg-text--section-title { color: var(--ink-secondary); font-weight: 500; }
+
+/* ---- buttons */
+.eg-btn { border-radius: var(--radius-pill); font-weight: 500; transition: background-color var(--dur-base) var(--ease-smooth), border-color var(--dur-base) var(--ease-smooth), filter var(--dur-base) var(--ease-smooth); }
+.eg-btn:hover { background-color: var(--surface-chip); }
+.eg-btn--raised,
+.eg-btn--header { background: var(--surface-white); border: 1px solid var(--stroke-edge); box-shadow: var(--shadow-lift); }
+.eg-btn--raised:hover,
+.eg-btn--header:hover { filter: none; background: var(--surface-recessed); }
+.eg-btn--primary { background: var(--accent-primary); color: var(--ink-on-primary); font-weight: 500; }
+.eg-btn--primary::before { content: none; }
+.eg-btn--primary:hover { filter: none; background: var(--accent-primary); opacity: 0.86; }
+.eg-btn--ghost { background: transparent; color: var(--ink-secondary); }
+.eg-btn--ghost:hover { background: var(--surface-chip); color: var(--ink-primary); }
+.eg-btn--danger:hover { background: color-mix(in srgb, var(--status-danger) 18%, transparent); box-shadow: none; }
+
+.eg-iconbtn { border-radius: var(--radius-field); }
+.eg-iconbtn:hover, .eg-iconbtn--hover { background: var(--surface-chip); color: var(--ink-primary); box-shadow: none; }
+.eg-iconbtn--active { border: 0; background: var(--surface-chip); box-shadow: none; }
+.eg-cluster__btn { border-radius: var(--radius-field); }
+.eg-cluster__btn:hover { background: var(--surface-chip); }
+
+/* ---- navigation: selection is a grey fill, no edge, no depth */
+.eg-tab { font-weight: 500; }
+.eg-tab:hover { background: var(--surface-recessed); color: var(--ink-primary); }
+.eg-tab--active,
+.eg-tab--active:hover { background: var(--surface-chip); box-shadow: none; color: var(--ink-primary); font-weight: 600; }
+.eg-tabtrack .eg-tab--active { background: var(--surface-white); box-shadow: var(--shadow-tab-active); }
+
+.eg-menu__item, .eg-dropmenu__item { border-radius: var(--radius-field); font-weight: 400; }
+.eg-menu__item:hover, .eg-dropmenu__item:hover { background: var(--surface-recessed); }
+.eg-menu__item--active, .eg-dropmenu__item--active { border-color: transparent; background: var(--surface-chip); }
+.eg-menu__item--active:hover { filter: none; background: var(--surface-chip); }
+.eg-menu__label { text-align: left; }
+
+.eg-sbtab { border: 0; border-radius: var(--radius-field); }
+.eg-sbtab:hover { background: var(--surface-recessed); color: var(--ink-primary); }
+.eg-sbtab--active { border: 0; background: var(--surface-chip); box-shadow: none; }
+.eg-sbpill { border: 0; font-weight: 500; }
+.eg-sbpill:hover { background: var(--surface-recessed); color: var(--ink-primary); }
+.eg-sbpill--active { background: var(--surface-chip); box-shadow: none; }
+.eg-sbmode { border: 1px solid var(--stroke-edge); background: var(--surface-white); box-shadow: var(--shadow-lift); font-weight: 500; }
+.eg-sbaction { border: 0; background: transparent; box-shadow: none; color: var(--ink-secondary); }
+.eg-sbaction:hover { background: var(--surface-chip); color: var(--ink-primary); }
+
+.eg-pagenav__item--active,
+.eg-pagenav__item--active:hover { background: var(--surface-chip); color: var(--ink-primary); }
+
+/* ---- surfaces */
+.eg-section { background: var(--surface-white); box-shadow: none; }
+.eg-sidebar { background: var(--surface-glass); }
+.eg-skillrow { border-radius: var(--radius-trough); }
+.eg-skillrow .eg-input { background: var(--surface-white); border-color: var(--stroke-idle); }
+.eg-dropmenu { border-radius: var(--radius-panel); box-shadow: var(--shadow-hover); }
+.eg-tooltip { background: var(--surface-white); box-shadow: var(--shadow-hover); }
+.eg-toast { border-radius: var(--radius-panel); box-shadow: var(--shadow-hover); }
+.eg-dialog { box-shadow: var(--shadow-hover); }
+
+/* ---- fields: hairline border, focus darkens it */
+.eg-search__pill { background: var(--surface-white); box-shadow: inset 0 0 0 1px var(--stroke-edge); }
+.eg-search__pill:hover { box-shadow: inset 0 0 0 1px var(--stroke-hover); }
+.eg-search:focus-within .eg-search__pill { outline: 0; box-shadow: inset 0 0 0 1px var(--stroke-active); }
+/* A key cap is a white key on any ground, edged and hard-shadowed, never a
+   grey chip: it reads as a thing to press, not a selection. */
+.eg-kbd { border-color: var(--stroke-idle); background: var(--surface-white); }
+
+/* ---- selection controls: ink fills, not glass knobs */
+.eg-check__box { background: var(--surface-white); box-shadow: inset 0 0 0 1px var(--stroke-hover); }
+.eg-check:hover .eg-check__box { box-shadow: inset 0 0 0 1px var(--stroke-active); }
+.eg-check input:checked + .eg-check__box,
+.eg-check input:indeterminate + .eg-check__box { background: var(--ink-primary); box-shadow: none; color: var(--ink-inverse); }
+.eg-radio input:checked + .eg-radio__box { background: var(--surface-white); box-shadow: inset 0 0 0 1px var(--ink-primary); }
+.eg-radio__box::after { background: var(--ink-primary); box-shadow: none; width: calc(10px * var(--ui-scale)); height: calc(10px * var(--ui-scale)); }
+.eg-switch__track { background: var(--ink-tint); box-shadow: none; }
+.eg-switch input:checked ~ .eg-switch__track { background: var(--ink-primary); }
+.eg-switch__knob { background: #fff; }
+.eg-switch input:checked ~ .eg-switch__track .eg-switch__knob { background: var(--ink-inverse); }
+.eg-switch__knob .eg-icon { color: var(--ink-primary); }
+.eg-slider__input::-webkit-slider-thumb { border: 0; background: #fff; box-shadow: var(--shadow-tab-active); }
+.eg-slider__input::-moz-range-thumb { border: 0; background: #fff; box-shadow: var(--shadow-tab-active); }
+.eg-colorfield__input { box-shadow: 0 0 0 1px var(--stroke-edge); }
+
+/* ---- canvas */
+.eg-node { background: var(--surface-white); }

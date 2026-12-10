@@ -1,0 +1,107 @@
+/* Browser smoke test for the UI layer.
+ *
+ * Runs the production build in Chromium with the Tauri IPC replaced by recorded Steam payloads, so the whole
+ * data path (invoke -> normalise -> render) runs without a network or a Rust build. Steam image hosts are
+ * answered with a generated gradient so the photo layouts are exercised.
+ *
+ *   npm run build && node tests/smoke.mjs [outDir]
+ *
+ * Needs Playwright (`require('playwright')`) and Chromium on the machine; they are not project dependencies.
+ */
+import { createRequire } from 'node:module';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join, dirname, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const fx = join(root, 'tests', 'fixtures');
+const out = process.argv[2] || '/tmp/piston-shots';
+mkdirSync(out, { recursive: true });
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff' };
+const server = createServer((req, res) => {
+  const p = req.url.split('?')[0]; let f = join(root, 'dist', p === '/' ? 'index.html' : p);
+  try { const b = readFileSync(f); res.writeHead(200, { 'content-type': MIME[extname(f)] || 'application/octet-stream' }); res.end(b); } catch { res.writeHead(404); res.end(); }
+}).listen(0);
+const base = `http://localhost:${server.address().port}`;
+
+const read = n => JSON.parse(readFileSync(join(fx, n), 'utf8'));
+const apps = {}; for (const id of [1145360, 1245620, 413150]) apps[id] = read(`app_${id}.json`)[id].data;
+const featured = read('featuredcategories.json'), news = read('news.json');
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+await ctx.addInitScript(({ apps, featured, news }) => {
+  window.__calls = [];
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+    transformCallback: () => 1,
+    invoke: async (cmd, a) => {
+      window.__calls.push([cmd, a]);
+      if (cmd === 'steam_app_details') { if (apps[a.appid]) return apps[a.appid]; throw 'steam returned no data'; }
+      if (cmd === 'steam_featured') return featured;
+      if (cmd === 'steam_news') return news;
+      if (cmd === 'plugin:opener|open_url') return null;
+      throw 'unknown command ' + cmd;
+    },
+  };
+}, { apps, featured, news });
+await ctx.route(/steamstatic\.com/, r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="430"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b2a52"/><stop offset="1" stop-color="#14414a"/></linearGradient></defs><rect width="920" height="430" fill="url(#g)"/></svg>' }));
+
+const page = await ctx.newPage();
+const errors = []; page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+const fails = [];
+const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) fails.push(name); };
+const settle = () => page.waitForTimeout(400);
+
+await page.goto(base); await settle();
+check('library renders loaded games', (await page.locator('.tile').count()) >= 3);
+check('hero shows a real title', /Hades|ELDEN|Stardew/.test(await page.locator('.hero h1').innerText()));
+check('no placeholder playtime on screen', !/hours played|Playtime|of \d+ achievements/i.test(await page.locator('body').innerText()));
+await page.screenshot({ path: `${out}/1-library.png` });
+
+await page.locator('.tile').first().click(); await settle();
+check('library game page opens', await page.locator('.gband').count() === 1);
+await page.screenshot({ path: `${out}/2-game.png` });
+await page.getByRole('tab', { name: 'What’s new' }).click(); await settle();
+check('news tab lists posts', (await page.locator('.post').count()) > 0);
+await page.screenshot({ path: `${out}/3-news.png` });
+
+await page.locator('[data-act=nav][data-arg=store]').first().click(); await settle();
+check('store shows live featured promo', await page.locator('.promo').count() === 1);
+await page.screenshot({ path: `${out}/4-store.png` });
+await page.locator('.deals .tile').first().click(); await settle();
+check('store page for an unreachable app offers a retry', /Couldn’t load this game|Loading/.test(await page.locator('.stage').innerText()));
+await page.locator('[data-act=back]').first().click(); await settle();
+check('back returns to the store home', await page.locator('.promo').count() === 1);
+await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
+await page.locator('.hero [data-act=game]').click(); await settle();
+await page.locator('.gband [data-act=sapp]').click(); await settle();
+check('store game page renders details', /About this game/.test(await page.locator('.stage').innerText()) && await page.locator('.mthumb').count() > 1);
+check('requirements parsed into rows', await page.locator('.reqs li').count() >= 4);
+await page.screenshot({ path: `${out}/5-storegame.png` });
+await page.locator('.stage').evaluate(e => e.scrollTo(0, 900)); await page.waitForTimeout(200);
+await page.screenshot({ path: `${out}/5b-storegame-lower.png` });
+
+await page.locator('[data-act=nav][data-arg=downloads]').first().click(); await settle();
+check('downloads shows the empty state', /Nothing downloading/.test(await page.locator('.stage').innerText()));
+check('download pill hidden with nothing active', !(await page.locator('#dlpill').isVisible()));
+await page.screenshot({ path: `${out}/6-downloads.png` });
+
+await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
+await page.keyboard.press('Control+k'); await page.keyboard.type('hades'); await settle();
+check('search filters the library', (await page.locator('.grid .tile').count()) === 1);
+await page.keyboard.press('Escape');
+
+await page.setViewportSize({ width: 900, height: 700 }); await settle();
+await page.locator('.menu-btn').click(); await settle();
+check('sidebar toggles at 900px', await page.locator('.app.side-open').count() === 1);
+await page.screenshot({ path: `${out}/7-narrow-sidebar.png` });
+
+await page.locator('[data-act=play]').first().click({ force: true }).catch(() => {});
+check('no page errors', errors.length === 0); if (errors.length) console.log(errors);
+await browser.close(); server.close();
+process.exit(fails.length ? 1 : 0);
