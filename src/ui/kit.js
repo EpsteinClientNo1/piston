@@ -17,6 +17,11 @@ export const badge = (label, h) => `<span class="eg-badge eg-badge--neutral eg-b
 /* Anonymous account avatar: no Steam sign-in yet, so no name or picture to show. */
 export const anonAvatar = () => `<span class="eg-avatar eg-avatar--md" role="img" aria-label="Account" style="--eg-avatar-bg: color-mix(in srgb, var(--hue-gray) 22%, var(--surface-white));">${ic('UserIcon', 16)}</span>`;
 
+/* The signed-in person's Steam avatar, or the anonymous one when there is none. */
+export const profileAvatar = p => p && p.avatar
+  ? `<span class="eg-avatar eg-avatar--md me-img" role="img" aria-label="${esc(p.name)}" style="background-image:url('${p.avatar}')"></span>`
+  : p ? avatar(p.name, 'blue', 'md') : anonAvatar();
+
 /* Initials avatar with an optional presence dot. */
 const ST = { ingame: 'var(--status-success)', online: 'var(--status-info)', away: 'var(--status-warning)' };
 export function avatar(name, h, size = 'sm', status) {

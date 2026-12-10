@@ -45,6 +45,15 @@ await ctx.addInitScript(({ apps, featured, news }) => {
       if (cmd === 'steam_featured') return featured;
       if (cmd === 'steam_news') return news;
       if (cmd === 'plugin:opener|open_url') return null;
+      /* test-only account data; the real values come from Steam through Rust */
+      if (cmd === 'steam_session') return null;
+      if (cmd === 'steam_sign_in') return { steamid: '76561198000000000', name: 'Test Player', avatar: 'https://avatars.steamstatic.com/test_full.jpg', persisted: true };
+      if (cmd === 'steam_owned_games') return [
+        { appid: 413150, name: 'Stardew Valley', playtime_forever: 5400, rtime_last_played: 1796000000 },
+        { appid: 1145360, name: 'Hades', playtime_forever: 90, rtime_last_played: 1790000000 },
+        { appid: 1245620, name: 'ELDEN RING', playtime_forever: 0, rtime_last_played: 0 },
+      ];
+      if (cmd === 'steam_sign_out') return null;
       throw 'unknown command ' + cmd;
     },
   };
@@ -127,6 +136,24 @@ await page.setViewportSize({ width: 700, height: 700 }); await settle();
 await page.locator('[data-act=friends]').first().click(); await page.locator('[data-act=friends]').first().click(); await settle();
 check('at 700px opening friends closes the left sidebar', await page.locator('.app.side-open').count() === 0 && await page.locator('#fside').isVisible());
 await page.screenshot({ path: `${out}/10-friends-overlay.png` });
+
+await page.setViewportSize({ width: 1280, height: 800 }); await settle();
+await page.locator('.app').evaluate(e => e.classList.remove('side-open', 'friends-open'));
+await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
+await page.locator('[data-act=account]').click(); await settle();
+check('signed-out account menu offers Steam sign-in', /Sign in with Steam/.test(await page.locator('.pop').innerText()));
+await page.locator('.pop', { hasText: 'Sign in with Steam' }).getByText('Sign in with Steam').click(); await page.waitForTimeout(1500);
+check('library switches to the owned games', (await page.locator('.grid .tile').count()) === 3);
+check('hero is the most recently played game', /Stardew/.test(await page.locator('.hero h1').innerText()));
+check('real playtime shows when signed in', /90 h|90\.0 h/.test(await page.locator('.hero').innerText()) && /1\.5 h played/.test(await page.locator('.grid').innerText()));
+check('starter-library caption is gone', !/starter library/i.test(await page.locator('.stage').innerText()));
+check('header shows the profile avatar', await page.locator('.me-img').count() === 1);
+check('no credentials reach the page', !/steamLoginSecure|access_token/.test(await page.content()));
+await page.screenshot({ path: `${out}/11-signed-in.png` });
+await page.locator('[data-act=account]').click(); await settle();
+check('signed-in menu shows the name and sign out', /Test Player/.test(await page.locator('.pop').innerText()) && /Sign out/.test(await page.locator('.pop').innerText()));
+await page.locator('.pop').getByText('Sign out').click(); await settle();
+check('sign out returns the starter library', (await page.locator('.grid .tile').count()) === 12);
 
 await page.locator('[data-act=play]').first().click({ force: true }).catch(() => {});
 check('no page errors', errors.length === 0); if (errors.length) console.log(errors);

@@ -2,7 +2,8 @@
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { S, go as push, back, forward } from './state.js';
 import { $, $$, esc, inTauri } from './lib/util.js';
-import { ic, ibtn, tabs, anonAvatar } from './ui/kit.js';
+import { ic, ibtn, tabs, profileAvatar } from './ui/kit.js';
+import { acct, restore, signIn, signOut, signedIn } from './data/account.js';
 import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
 import { dl, pct } from './data/downloads.js';
@@ -132,14 +133,32 @@ const ACT = {
   },
   account: (a, el) => {
     const web = (label, icon, url) => ({ label, icon, onSelect: () => openExternal(url) });
-    openPop(E.Menu({
-      sections: [{ label: 'Opens on the web', items: [
-        web('Account details', 'user-round', 'https://store.steampowered.com/account/'),
-        web('Purchase history', 'history', 'https://store.steampowered.com/account/history/'),
-        web('Support and refunds', 'circle-help', 'https://help.steampowered.com/'),
-      ] }],
-      onSelect: closePop, onClose: closePop,
-    }), el);
+    const sections = [];
+    if (signedIn()) sections.push({ label: acct.profile.name, items: [{ label: 'View Steam profile', icon: 'user-round', onSelect: () => openExternal(`https://steamcommunity.com/profiles/${acct.profile.steamid}`) }] });
+    else sections.push({ items: [{ label: acct.status === 'signing' ? 'Sign-in window open…' : 'Sign in with Steam', icon: 'log-in', disabled: acct.status === 'signing', onSelect: ACT.signin }] });
+    sections.push({ label: 'Opens on the web', items: [
+      web('Account details', 'user-round', 'https://store.steampowered.com/account/'),
+      web('Purchase history', 'history', 'https://store.steampowered.com/account/history/'),
+      web('Support and refunds', 'circle-help', 'https://help.steampowered.com/'),
+    ] });
+    if (signedIn()) sections.push({ items: [{ label: 'Sign out', icon: 'log-out', danger: true, onSelect: ACT.signout }] });
+    openPop(E.Menu({ sections, onSelect: closePop, onClose: closePop }), el);
+  },
+  /* Steam's own login page opens in a separate window; the password never touches this UI. */
+  signin: async () => {
+    if (!inTauri()) { toast('Sign-in needs the desktop app', 'Run it with npm run app.'); return; }
+    if (acct.status === 'signing') return;
+    toast('Steam sign-in opened', 'Finish signing in in the new window.');
+    try { await signIn(); renderAccount(); toast('Signed in', acct.profile.name + (acct.profile.persisted ? '' : ' · for this session only')); }
+    catch (e) { renderAccount(); toast('Couldn’t sign in', String((e && e.message) || e)); }
+    render();
+  },
+  signout: async () => { await signOut(); renderAccount(); S.game = null; S.shown = 60; render(); toast('Signed out', 'Back to the starter library.'); },
+  showmore: () => { S.shown = (S.shown || 60) + 60; render({ keepScroll: true }); },
+  retryowned: async () => {
+    if (/expired/i.test(String(acct.ownedFailed))) { await signOut(); renderAccount(); toast('Signed out', 'Your Steam session expired. Sign in again from the account button.'); }
+    else acct.ownedFailed = false;
+    render();
   },
   notes: (a, el) => {
     const n = document.createElement('div'); n.className = 'card notes';
@@ -148,6 +167,9 @@ const ACT = {
   },
   toast: k => toast(k, ''),
 };
+
+/* the header avatar follows the account */
+function renderAccount() { const b = $('.me-btn'); if (b) b.innerHTML = profileAvatar(acct.profile); }
 
 function syncFriendsBtn() {
   const on = $('#app').classList.contains('friends-open'), b = $('[data-act=friends]');
@@ -169,7 +191,7 @@ export function boot() {
       <span class="sep" hidden></span>
       <span class="notif">${ibtn('Notification01Icon', 'Notifications', 'notes')}</span>
       ${ibtn('UserGroupIcon', 'Friends', 'friends')}
-      <button class="me-btn" type="button" data-act="account" aria-label="Account" title="Account">${anonAvatar()}</button>
+      <button class="me-btn" type="button" data-act="account" aria-label="Account" title="Account">${profileAvatar(null)}</button>
     </div>`;
 
   document.addEventListener('click', e => {
@@ -200,9 +222,11 @@ export function boot() {
   q.addEventListener('blur', closeSearch);
   q.addEventListener('keydown', e => { if (e.key === 'Escape') { if (q.value) { q.value = ''; S.q = ''; render(); } q.blur(); closeSearch(); } });
   q.addEventListener('input', e => {
-    S.q = e.target.value.trim();
+    S.q = e.target.value.trim(); S.shown = 60;
     if (S.view !== 'library' || S.game) Object.assign(S, { view: 'library', game: null });
     render();
   });
   render();
+  /* pick up a session saved by an earlier run */
+  if (inTauri()) restore().then(() => { renderAccount(); render(); });
 }

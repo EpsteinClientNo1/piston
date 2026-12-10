@@ -35,13 +35,27 @@ impl SteamClient {
         Self { http, gate: Semaphore::new(4) }
     }
 
-    async fn get_json(&self, url: &str) -> Result<Value, String> {
+    /// `cookie` is a `steamLoginSecure` value for the few calls that need a signed-in session. Errors are built without
+    /// the request URL, because the URL can carry an access token.
+    async fn request(&self, url: &str, cookie: Option<&str>) -> Result<reqwest::Response, String> {
         let _permit = self.gate.acquire().await.map_err(|e| e.to_string())?;
-        let res = self.http.get(url).send().await.map_err(|e| e.to_string())?;
+        let mut req = self.http.get(url);
+        if let Some(c) = cookie {
+            req = req.header("Cookie", format!("steamLoginSecure={c}"));
+        }
+        let res = req.send().await.map_err(|e| e.without_url().to_string())?;
         if !res.status().is_success() {
             return Err(format!("steam answered {}", res.status()));
         }
-        res.json::<Value>().await.map_err(|e| e.to_string())
+        Ok(res)
+    }
+
+    pub async fn get_json(&self, url: &str, cookie: Option<&str>) -> Result<Value, String> {
+        self.request(url, cookie).await?.json::<Value>().await.map_err(|e| e.without_url().to_string())
+    }
+
+    pub async fn get_text(&self, url: &str, cookie: Option<&str>) -> Result<String, String> {
+        self.request(url, cookie).await?.text().await.map_err(|e| e.without_url().to_string())
     }
 }
 
@@ -74,7 +88,7 @@ async fn cached(
     if let Some(v) = path.as_ref().and_then(|p| read_cache(p, Some(ttl))) {
         return Ok(v);
     }
-    match client.get_json(url).await {
+    match client.get_json(url, None).await {
         Ok(v) if accept(&v) => {
             if let Some(p) = &path {
                 let _ = tokio::fs::write(p, v.to_string()).await;

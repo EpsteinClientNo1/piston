@@ -11,7 +11,7 @@ npm run app:build  # installers
 npm run dev        # the UI alone in a browser at http://localhost:1420, live Steam data through the Vite dev server
 ```
 
-Linux needs `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libssl-dev` and `librsvg2-dev`. See the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for other systems.
+Linux needs `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libssl-dev` and `librsvg2-dev`, plus a C compiler (the credential store builds libdbus). See the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for other systems.
 
 In the browser, `npm run dev` skips Rust: the same three Steam calls go through a Vite proxy (`vite.config.js`), links open in new tabs and `steam://` links need a protocol handler. Use `npm run app` for the real thing.
 
@@ -40,15 +40,26 @@ tests/smoke.mjs        browser smoke test with the IPC replaced by recorded Stea
 ## Data and what is deliberately not here
 
 - Names, art, prices, requirements and news come from Steam's public store endpoints, fetched by Rust (`steam_app_details`, `steam_featured`, `steam_news`) and cached under the OS cache directory. Art loads from Steam's CDN. No credentials are used anywhere.
-- There is no sign-in, so there is no real library. The library is a local list that starts from twelve public games. Nothing about playtime, achievements earned, cloud saves or install state is shown, because none of it is known.
+- Without a sign-in the library is a local list that starts from twelve public games, and no playtime, achievements earned, cloud saves or install state is shown, because none of it is known.
+- With a Steam web sign-in (account button, top right) the library is the person's real owned games, with Steam's own playtime and last-played times. See [Sign-in](#sign-in).
 - Play, install and community links hand off to Steam (`steam://rungameid/<id>`) or the web. Piston has no accounts, purchases, wallet or downloads of its own.
 - Downloads is built to the prototype layout and shows an empty state. `data/downloads.js` is where Steam's local download state (`steamapps/appmanifest_*.acf`) would plug in.
 - The prototype's friends chat and "What's new" feed used invented people and posts, so they are not ported. The per-game "What's new" tab uses Steam's real news feed.
 - The "Asset specs" button on a store page toggles the Steamworks size labels from the prototype.
 
+## Sign-in
+
+Piston never sees a password. "Sign in with Steam" opens Steam's own login page (`https://store.steampowered.com/login/`) in a separate window that has no access to the app's IPC and can only navigate within `steampowered.com` and `steamcommunity.com`. When Steam sets its `steamLoginSecure` cookie, Rust reads it from that window and closes the window (`src-tauri/src/account.rs`).
+
+- **Stored:** the `steamLoginSecure` cookie value, in the OS credential store (Keychain, Credential Manager or Secret Service) under service `dev.piston.client`. If there is no credential store the session is kept in memory only and ends when the app closes. Nothing is written to a file, log or error message; reqwest errors are built without the request URL because it can carry a token.
+- **Sent to the UI:** only the public profile (Steam ID, display name, avatar URL) and the owned-games list. The cookie and tokens never leave Rust.
+- **Sent to Steam:** the cookie goes to `store.steampowered.com` once per library load to obtain a short-lived web API token, which goes to `api.steampowered.com` (`GetOwnedGames`). Profile name and avatar come from the public `steamcommunity.com/profiles/<id>/?xml=1`.
+- **Sign out** deletes the stored cookie and the Steam cookies in the app's web view.
+- **Limits:** the cookie's token expires; when it does, the library says so and asks the person to sign in again. Silent renewal is not built.
+
 ## Checks
 
 ```sh
 npm run build && node tests/smoke.mjs   # needs Playwright and Chromium on the machine
-cargo check --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
