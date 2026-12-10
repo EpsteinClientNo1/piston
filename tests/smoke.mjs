@@ -61,6 +61,12 @@ await page.goto(base); await settle();
 check('library renders loaded games', (await page.locator('.tile').count()) >= 3);
 check('hero shows a real title', /Hades|ELDEN|Stardew/.test(await page.locator('.hero h1').innerText()));
 check('no placeholder playtime on screen', !/hours played|Playtime|of \d+ achievements/i.test(await page.locator('body').innerText()));
+/* a render loop resets hover and swallows clicks; an idle page must not touch the DOM */
+const idleMutations = () => page.evaluate(() => new Promise(res => { let c = 0; const o = new MutationObserver(m => { c += m.length; }); o.observe(document.getElementById('stage'), { childList: true, subtree: true }); setTimeout(() => { o.disconnect(); res(c); }, 1500); }));
+check('library is idle once loaded (no re-render loop)', (await idleMutations()) === 0);
+{ const t = page.locator('.grid .tile').nth(1); await t.hover(); const tag = await t.evaluate(e => (e.dataset.mark = 'x')); await page.waitForTimeout(800);
+  check('a hovered tile stays the same element', await page.locator('.grid .tile').nth(1).evaluate(e => e.dataset.mark === 'x')); }
+check('no scrollbar takes layout space', await page.locator('#stage').evaluate(e => e.offsetWidth === e.clientWidth));
 await page.screenshot({ path: `${out}/1-library.png` });
 
 await page.locator('.tile').first().click(); await settle();
@@ -72,6 +78,7 @@ await page.screenshot({ path: `${out}/3-news.png` });
 
 await page.locator('[data-act=nav][data-arg=store]').first().click(); await settle();
 check('store shows live featured promo', await page.locator('.promo').count() === 1);
+check('store is idle once loaded', (await idleMutations()) === 0);
 await page.screenshot({ path: `${out}/4-store.png` });
 await page.locator('.deals .tile').first().click(); await settle();
 check('store page for an unreachable app offers a retry', /Couldn’t load this game|Loading/.test(await page.locator('.stage').innerText()));
@@ -96,10 +103,30 @@ await page.keyboard.press('Control+k'); await page.keyboard.type('hades'); await
 check('search filters the library', (await page.locator('.grid .tile').count()) === 1);
 await page.keyboard.press('Escape');
 
+/* the sheet is re-created when late data arrives, so read the style until a live element answers */
+const radius = async () => { for (let i = 0; i < 20; i++) { const r = await page.locator('.sheet').evaluate(e => e.isConnected ? getComputedStyle(e).borderTopRightRadius : '').catch(() => ''); if (r) return r; await page.waitForTimeout(100); } return ''; };
+{ const r0 = await radius(); check('right corner square while friends is closed (' + r0 + ', ' + await page.locator('.app').getAttribute('class') + ')', parseFloat(r0) === 0); }
+await page.locator('[data-act=friends]').first().click(); await settle();
+check('friends sidebar opens', await page.locator('.app.friends-open .fside').isVisible());
+check('content right corner rounds when friends is open', parseFloat(await radius()) > 0);
+check('friends sidebar has no invented people', /needs a Steam sign-in/.test(await page.locator('#fside').innerText()));
+const box = await page.locator('#fside').boundingBox(), sheet = await page.locator('.sheet').boundingBox();
+check('sidebar sits right of the content without overlap', box.x >= sheet.x + sheet.width - 20);
+await page.screenshot({ path: `${out}/8-friends.png` });
+await page.locator('[data-act=friends]').first().click(); await settle();
+check('friends sidebar closes', !(await page.locator('#fside').isVisible()) && parseFloat(await radius()) === 0);
+
 await page.setViewportSize({ width: 900, height: 700 }); await settle();
 await page.locator('.menu-btn').click(); await settle();
 check('sidebar toggles at 900px', await page.locator('.app.side-open').count() === 1);
 await page.screenshot({ path: `${out}/7-narrow-sidebar.png` });
+await page.locator('[data-act=friends]').first().click(); await settle();
+check('both sidebars can be open at 900px', await page.locator('.app.side-open.friends-open').count() === 1);
+await page.screenshot({ path: `${out}/9-both-sidebars.png` });
+await page.setViewportSize({ width: 700, height: 700 }); await settle();
+await page.locator('[data-act=friends]').first().click(); await page.locator('[data-act=friends]').first().click(); await settle();
+check('at 700px opening friends closes the left sidebar', await page.locator('.app.side-open').count() === 0 && await page.locator('#fside').isVisible());
+await page.screenshot({ path: `${out}/10-friends-overlay.png` });
 
 await page.locator('[data-act=play]').first().click({ force: true }).catch(() => {});
 check('no page errors', errors.length === 0); if (errors.length) console.log(errors);

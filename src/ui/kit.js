@@ -17,6 +17,13 @@ export const badge = (label, h) => `<span class="eg-badge eg-badge--neutral eg-b
 /* Anonymous account avatar: no Steam sign-in yet, so no name or picture to show. */
 export const anonAvatar = () => `<span class="eg-avatar eg-avatar--md" role="img" aria-label="Account" style="--eg-avatar-bg: color-mix(in srgb, var(--hue-gray) 22%, var(--surface-white));">${ic('UserIcon', 16)}</span>`;
 
+/* Initials avatar with an optional presence dot. */
+const ST = { ingame: 'var(--status-success)', online: 'var(--status-info)', away: 'var(--status-warning)' };
+export function avatar(name, h, size = 'sm', status) {
+  const ini = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  return `<span class="eg-avatar eg-avatar--${size}" role="img" aria-label="${esc(name)}" style="--eg-avatar-bg: color-mix(in srgb, var(--hue-${h}) 22%, var(--surface-white));">${esc(ini)}${ST[status] ? `<span class="eg-avatar__status" style="background:${ST[status]}"></span>` : ''}</span>`;
+}
+
 /* Art follows the role: library capsule for covers, library hero for the game page band, header capsule elsewhere.
  * Each role lists its image first and the header after it, so a missing file falls back to the header. */
 const layers = (x, cls) => {

@@ -1,7 +1,7 @@
 /* App shell: header, sidebar, stage, popovers, toasts and every data-act handler. */
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { S, go as push, back, forward } from './state.js';
-import { $, $$, esc } from './lib/util.js';
+import { $, $$, esc, inTauri } from './lib/util.js';
 import { ic, ibtn, tabs, anonAvatar } from './ui/kit.js';
 import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
@@ -10,6 +10,8 @@ import { library } from './views/library.js';
 import { store } from './views/store.js';
 import { downloads } from './views/downloads.js';
 import { gm } from './data/model.js';
+import { version } from './data/version.js';
+import { friendsSide } from './views/friends.js';
 
 const E = window.EnigmaDS;
 const VIEWS = { library, store, downloads };
@@ -27,17 +29,17 @@ function mount(root) {
 export function render({ keepScroll = false } = {}) {
   const view = VIEWS[S.view], st = $('#stage'), top = st.scrollTop;
   $('#side').innerHTML = view.side();
+  $('#fside').innerHTML = friendsSide();
   st.classList.toggle('spec-on', !!S.spec);
   st.innerHTML = `<div class="sheet">${view.stage()}</div>`;
-  mount(st); mount($('#side'));
+  mount(st); mount($('#side')); mount($('#fside'));
   $('#nav').innerHTML = tabs(NAV, S.view, 'nav', false);
   if (keepScroll) st.scrollTop = top;
   syncDl();
   /* start whatever data this view needs; re-render (debounced, scroll kept) as it arrives */
-  const my = ++token;
-  for (const p of [view.load ? view.load() : []].flat(2).filter(Boolean)) {
-    Promise.resolve(p).then(() => { if (my === token) schedule(); }, () => {});
-  }
+  const my = ++token, seen = version();
+  const settled = () => { if (my === token && version() !== seen) schedule(); };
+  for (const p of [view.load ? view.load() : []].flat(2).filter(Boolean)) Promise.resolve(p).then(settled, settled);
 }
 function schedule() {
   if (scheduled) return;
@@ -45,7 +47,7 @@ function schedule() {
 }
 /* a navigation render must not be undone by a late data render from the previous screen */
 function navigate(patch) {
-  if (window.innerWidth <= 760) $('#app').classList.remove('side-open');
+  if (window.innerWidth <= 760) $('#app').classList.remove('side-open', 'friends-open');
   push(patch); render(); $('#stage').scrollTop = 0; closePop();
 }
 
@@ -79,6 +81,7 @@ function openPop(el, anchor) {
 const OPENABLE = /^(steam:\/\/|https:\/\/(store\.steampowered\.com|steamcommunity\.com|help\.steampowered\.com)\/)/;
 async function openExternal(url) {
   if (!OPENABLE.test(url)) return;
+  if (!inTauri()) { window.open(url, '_blank', 'noopener'); return; }
   try { await openUrl(url); } catch (e) {
     const why = String((e && e.message) || e).slice(0, 140);
     toast('Could not open that link', url.startsWith('steam://') ? 'Is Steam installed on this device? ' + why : why);
@@ -89,7 +92,8 @@ async function openExternal(url) {
 const mslide = i => { const m = $('#mscroll'); if (!m) return; const k = Math.max(0, Math.min(m.children.length - 1, +i)); m.scrollTo({ left: k * m.clientWidth, behavior: 'smooth' }); };
 
 const ACT = {
-  menu: () => $('#app').classList.toggle('side-open'),
+  menu: () => { const a = $('#app'); a.classList.toggle('side-open'); if (innerWidth <= 760) a.classList.remove('friends-open'); syncFriendsBtn(); },
+  friends: () => { const a = $('#app'); a.classList.toggle('friends-open'); if (innerWidth <= 760) a.classList.remove('side-open'); syncFriendsBtn(); },
   nav: v => navigate({ view: v, game: null, app: null, storeSec: null }),
   set: id => navigate({ view: 'library', set: id, game: null }),
   game: id => { touch(id); navigate({ view: 'library', game: +id, gtab: 'overview' }); },
@@ -145,12 +149,17 @@ const ACT = {
   toast: k => toast(k, ''),
 };
 
+function syncFriendsBtn() {
+  const on = $('#app').classList.contains('friends-open'), b = $('[data-act=friends]');
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+}
+
 /* search starts collapsed to an icon, expands on click or Ctrl+K, and folds back when empty */
 function openSearch() { $('#srch').classList.add('open'); $('#q').focus(); }
 function closeSearch() { if ($('#q').value) return; $('#srch').classList.remove('open'); }
 
 export function boot() {
-  $('#app').insertAdjacentHTML('beforeend', '<div class="scrim" data-act="menu"></div>');
+  $('#app').insertAdjacentHTML('beforeend', '<div class="scrim" data-act="menu"></div><div class="scrim scrim-r" data-act="friends"></div>');
   $('#topbar').innerHTML = `<div class="tb-l">${ibtn('LayoutAlignLeftIcon', 'Menu', 'menu').replace('eg-iconbtn', 'eg-iconbtn menu-btn')}${ibtn('ArrowLeft01Icon', 'Back', 'back')}${ibtn('ArrowRight01Icon', 'Forward', 'fwd')}
       <div class="srch" id="srch">${ibtn('Search01Icon', 'Search your library', 'search')}
         <div class="eg-search"><div class="eg-search__pill">${ic('Search01Icon')}<input id="q" class="eg-search__input" type="search" placeholder="Search your library" aria-label="Search your library"></div></div></div></div>
@@ -159,6 +168,7 @@ export function boot() {
       <button class="eg-btn eg-btn--raised dl-pill" type="button" id="dlpill" data-act="nav" data-arg="downloads" hidden><span class="eg-label dl-name"></span><span class="pct"><span class="cap"><span class="js-pct">0</span>%</span><span class="bar"><i class="js-bar" style="width:0%"></i></span></span></button>
       <span class="sep" hidden></span>
       <span class="notif">${ibtn('Notification01Icon', 'Notifications', 'notes')}</span>
+      ${ibtn('UserGroupIcon', 'Friends', 'friends')}
       <button class="me-btn" type="button" data-act="account" aria-label="Account" title="Account">${anonAvatar()}</button>
     </div>`;
 
