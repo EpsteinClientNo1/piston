@@ -6,6 +6,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { safeUrl, inTauri } from '../lib/util.js';
+import { bump } from './version.js';
 
 /* Inside the app, Rust does the fetching (src-tauri/src/steam.rs). In a plain browser (npm run dev) the same three
  * calls go through the Vite dev server, which proxies Steam's public endpoints so CORS does not get in the way.
@@ -159,7 +160,7 @@ export function loadApp(id) {
   id = +id;
   if (apps.has(id)) return Promise.resolve(apps.get(id));
   if (appFail.has(id)) return Promise.reject(new Error('failed earlier'));
-  if (!appWait.has(id)) appWait.set(id, ipc('steam_app_details', { appid: id }).then(raw => { const a = normalizeApp(raw); apps.set(id, a); return a; }).catch(e => { appFail.add(id); throw e; }).finally(() => appWait.delete(id)));
+  if (!appWait.has(id)) appWait.set(id, ipc('steam_app_details', { appid: id }).then(raw => { const a = normalizeApp(raw); apps.set(id, a); bump(); return a; }).catch(e => { appFail.add(id); bump(); throw e; }).finally(() => appWait.delete(id)));
   return appWait.get(id);
 }
 export const loadApps = ids => Promise.allSettled(ids.map(loadApp));
@@ -167,7 +168,7 @@ export const loadApps = ids => Promise.allSettled(ids.map(loadApp));
 export function loadNews(id, count = 8) {
   id = +id;
   if (newsC.has(id)) return Promise.resolve(newsC.get(id));
-  if (!newsWait.has(id)) newsWait.set(id, ipc('steam_news', { appid: id, count }).then(raw => { const n = raw.map(normalizeNews); newsC.set(id, n); return n; }).finally(() => newsWait.delete(id)));
+  if (!newsWait.has(id)) newsWait.set(id, ipc('steam_news', { appid: id, count }).then(raw => { const n = raw.map(normalizeNews); newsC.set(id, n); bump(); return n; }).finally(() => newsWait.delete(id)));
   return newsWait.get(id);
 }
 
@@ -178,7 +179,8 @@ export function loadFeatured() {
     const seen = new Set();
     const list = k => ((raw[k] && raw[k].items) || []).filter(i => i && i.id && i.name && !seen.has(k + i.id) && seen.add(k + i.id)).map(normalizeItem);
     featuredC = { specials: list('specials'), top: list('top_sellers'), fresh: list('new_releases'), soon: list('coming_soon') };
+    bump();
     return featuredC;
-  }).catch(e => { featuredFail = true; throw e; }).finally(() => { featuredWait = null; });
+  }).catch(e => { featuredFail = true; bump(); throw e; }).finally(() => { featuredWait = null; });
   return featuredWait;
 }

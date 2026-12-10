@@ -5,6 +5,10 @@ body{font-family:var(--font-body);font-size:14px;line-height:21px;color:var(--in
 button{font:inherit;color:inherit}
 .eg-icon{color:inherit}
 
+/* Scrolling works everywhere (wheel, touch, keys, drag) but no scrollbar is drawn. */
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
+
 /* frame */
 .app{display:grid;grid-template-columns:264px minmax(0,1fr);grid-template-rows:56px minmax(0,1fr);height:100vh}
 .topbar{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;padding:0 12px 0 16px;min-width:0;grid-row:1;position:relative;z-index:5;--hdr:color-mix(in srgb,var(--dock-fill) 8%,#000);background:linear-gradient(180deg,color-mix(in srgb,var(--hdr) 96%,transparent) 0%,transparent 100%)}
@@ -299,7 +303,6 @@ button{font:inherit;color:inherit}
 .fside{display:none;grid-column:3;grid-row:2;overflow:auto;padding:2px 16px 24px 12px;min-width:0}
 .app.friends-open{grid-template-columns:264px minmax(0,1fr) 264px}
 .app.friends-open .fside{display:block}
-.stage{scrollbar-width:thin;scrollbar-color:var(--ink-tint) transparent}
 .topbar .eg-iconbtn.on{background:var(--surface-chip);color:var(--ink-primary)}
 .scrim-r{display:none}
 @media (min-width:761px){

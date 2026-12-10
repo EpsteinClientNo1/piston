@@ -10,6 +10,7 @@ import { library } from './views/library.js';
 import { store } from './views/store.js';
 import { downloads } from './views/downloads.js';
 import { gm } from './data/model.js';
+import { version } from './data/version.js';
 import { friendsSide } from './views/friends.js';
 
 const E = window.EnigmaDS;
@@ -36,10 +37,9 @@ export function render({ keepScroll = false } = {}) {
   if (keepScroll) st.scrollTop = top;
   syncDl();
   /* start whatever data this view needs; re-render (debounced, scroll kept) as it arrives */
-  const my = ++token;
-  for (const p of [view.load ? view.load() : []].flat(2).filter(Boolean)) {
-    Promise.resolve(p).then(() => { if (my === token) schedule(); }, () => {});
-  }
+  const my = ++token, seen = version();
+  const settled = () => { if (my === token && version() !== seen) schedule(); };
+  for (const p of [view.load ? view.load() : []].flat(2).filter(Boolean)) Promise.resolve(p).then(settled, settled);
 }
 function schedule() {
   if (scheduled) return;

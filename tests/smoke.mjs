@@ -61,6 +61,12 @@ await page.goto(base); await settle();
 check('library renders loaded games', (await page.locator('.tile').count()) >= 3);
 check('hero shows a real title', /Hades|ELDEN|Stardew/.test(await page.locator('.hero h1').innerText()));
 check('no placeholder playtime on screen', !/hours played|Playtime|of \d+ achievements/i.test(await page.locator('body').innerText()));
+/* a render loop resets hover and swallows clicks; an idle page must not touch the DOM */
+const idleMutations = () => page.evaluate(() => new Promise(res => { let c = 0; const o = new MutationObserver(m => { c += m.length; }); o.observe(document.getElementById('stage'), { childList: true, subtree: true }); setTimeout(() => { o.disconnect(); res(c); }, 1500); }));
+check('library is idle once loaded (no re-render loop)', (await idleMutations()) === 0);
+{ const t = page.locator('.grid .tile').nth(1); await t.hover(); const tag = await t.evaluate(e => (e.dataset.mark = 'x')); await page.waitForTimeout(800);
+  check('a hovered tile stays the same element', await page.locator('.grid .tile').nth(1).evaluate(e => e.dataset.mark === 'x')); }
+check('no scrollbar takes layout space', await page.locator('#stage').evaluate(e => e.offsetWidth === e.clientWidth));
 await page.screenshot({ path: `${out}/1-library.png` });
 
 await page.locator('.tile').first().click(); await settle();
@@ -72,6 +78,7 @@ await page.screenshot({ path: `${out}/3-news.png` });
 
 await page.locator('[data-act=nav][data-arg=store]').first().click(); await settle();
 check('store shows live featured promo', await page.locator('.promo').count() === 1);
+check('store is idle once loaded', (await idleMutations()) === 0);
 await page.screenshot({ path: `${out}/4-store.png` });
 await page.locator('.deals .tile').first().click(); await settle();
 check('store page for an unreachable app offers a retry', /Couldn’t load this game|Loading/.test(await page.locator('.stage').innerText()));
