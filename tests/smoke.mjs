@@ -96,10 +96,30 @@ await page.keyboard.press('Control+k'); await page.keyboard.type('hades'); await
 check('search filters the library', (await page.locator('.grid .tile').count()) === 1);
 await page.keyboard.press('Escape');
 
+/* the sheet is re-created when late data arrives, so read the style until a live element answers */
+const radius = async () => { for (let i = 0; i < 20; i++) { const r = await page.locator('.sheet').evaluate(e => e.isConnected ? getComputedStyle(e).borderTopRightRadius : '').catch(() => ''); if (r) return r; await page.waitForTimeout(100); } return ''; };
+{ const r0 = await radius(); check('right corner square while friends is closed (' + r0 + ', ' + await page.locator('.app').getAttribute('class') + ')', parseFloat(r0) === 0); }
+await page.locator('[data-act=friends]').first().click(); await settle();
+check('friends sidebar opens', await page.locator('.app.friends-open .fside').isVisible());
+check('content right corner rounds when friends is open', parseFloat(await radius()) > 0);
+check('friends sidebar has no invented people', /needs a Steam sign-in/.test(await page.locator('#fside').innerText()));
+const box = await page.locator('#fside').boundingBox(), sheet = await page.locator('.sheet').boundingBox();
+check('sidebar sits right of the content without overlap', box.x >= sheet.x + sheet.width - 20);
+await page.screenshot({ path: `${out}/8-friends.png` });
+await page.locator('[data-act=friends]').first().click(); await settle();
+check('friends sidebar closes', !(await page.locator('#fside').isVisible()) && parseFloat(await radius()) === 0);
+
 await page.setViewportSize({ width: 900, height: 700 }); await settle();
 await page.locator('.menu-btn').click(); await settle();
 check('sidebar toggles at 900px', await page.locator('.app.side-open').count() === 1);
 await page.screenshot({ path: `${out}/7-narrow-sidebar.png` });
+await page.locator('[data-act=friends]').first().click(); await settle();
+check('both sidebars can be open at 900px', await page.locator('.app.side-open.friends-open').count() === 1);
+await page.screenshot({ path: `${out}/9-both-sidebars.png` });
+await page.setViewportSize({ width: 700, height: 700 }); await settle();
+await page.locator('[data-act=friends]').first().click(); await page.locator('[data-act=friends]').first().click(); await settle();
+check('at 700px opening friends closes the left sidebar', await page.locator('.app.side-open').count() === 0 && await page.locator('#fside').isVisible());
+await page.screenshot({ path: `${out}/10-friends-overlay.png` });
 
 await page.locator('[data-act=play]').first().click({ force: true }).catch(() => {});
 check('no page errors', errors.length === 0); if (errors.length) console.log(errors);
