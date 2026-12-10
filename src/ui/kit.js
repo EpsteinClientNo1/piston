@@ -1,0 +1,46 @@
+/* Small HTML builders shared by every view. They return strings; the shell owns the DOM. */
+import { HGI } from './icons.js';
+import { esc, money, safeUrl } from '../lib/util.js';
+
+export const ic = (n, s = 16) => `<svg class="eg-icon" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" aria-hidden="true">${HGI[n] || ''}</svg>`;
+
+export function btn(label, o = {}) {
+  const v = o.variant && o.variant !== 'default' ? ' eg-btn--' + o.variant : '';
+  const only = label ? '' : ' eg-btn--iconOnly';
+  const act = o.act ? ` data-act="${o.act}"${o.arg != null ? ` data-arg="${esc(o.arg)}"` : ''}` : '';
+  const aria = label ? '' : ` aria-label="${o.aria}" title="${o.aria}"`;
+  return `<button class="eg-btn${v}${only}${o.cls ? ' ' + o.cls : ''}" type="${o.type || 'button'}"${act}${aria}>${o.icon ? ic(o.icon) : ''}${label ? `<span class="eg-label">${label}</span>` : ''}${o.trail ? ic(o.trail, 14) : ''}</button>`;
+}
+export const ibtn = (icon, label, act, arg) => `<button class="eg-iconbtn eg-iconbtn--rest" type="button" aria-label="${label}" title="${label}"${act ? ` data-act="${act}"` : ''}${arg != null ? ` data-arg="${esc(arg)}"` : ''}>${ic(icon)}</button>`;
+export const badge = (label, h) => `<span class="eg-badge eg-badge--neutral eg-badge--hue" style="--eg-badge-bg: color-mix(in srgb, var(--hue-${h}) 12%, transparent); --eg-badge-dot: var(--hue-${h});"><span class="eg-badge__dot"></span><span>${label}</span></span>`;
+
+/* Anonymous account avatar: no Steam sign-in yet, so no name or picture to show. */
+export const anonAvatar = () => `<span class="eg-avatar eg-avatar--md" role="img" aria-label="Account" style="--eg-avatar-bg: color-mix(in srgb, var(--hue-gray) 22%, var(--surface-white));">${ic('UserIcon', 16)}</span>`;
+
+/* Art follows the role: library capsule for covers, library hero for the game page band, header capsule elsewhere.
+ * Each role lists its image first and the header after it, so a missing file falls back to the header. */
+const layers = (x, cls) => {
+  const s = x.sd; if (!s || !s.header) return '';
+  const list = /\bcover\b/.test(cls) && !/\bwide\b/.test(cls) ? [s.capsule, s.header] : /\bgband\b|\bpromo-art\b/.test(cls) ? [s.hero, s.header] : [s.header];
+  return list.map(safeUrl).filter(Boolean).map(u => `url('${u}')`).join(',');
+};
+export const art = (x, cls, size, inner = '', tag = 'div', attrs = '') => {
+  const p = layers(x, cls), band = p && inner && !/\bcover\b/.test(cls);
+  return `<${tag} class="art ${cls}${p ? ' photo' : ''}${band ? ' band' : ''}" style="--h:var(--hue-${x.hue})${p ? `;background-image:${p}` : ''}"${attrs}>${p ? '' : `<span class="glyph">${ic(x.icon || 'GameController03Icon', size)}</span>`}${inner}</${tag}>`;
+};
+export const mini = x => x.sd && safeUrl(x.sd.capsule) && x.sd.header
+  ? `<span class="mini photo" style="background-image:url('${safeUrl(x.sd.capsule)}'),url('${safeUrl(x.sd.header)}')"></span>`
+  : `<span class="mini" style="--h:var(--hue-${x.hue})">${ic(x.icon || 'GameController03Icon', 15)}</span>`;
+
+export function tabs(items, active, act, track) {
+  return `<div class="eg-tabbar${track ? ' eg-tabtrack' : ''}" role="tablist">${items.map(([id, l]) => `<button class="eg-tab${id === active ? ' eg-tab--active' : ''}" type="button" role="tab" aria-selected="${id === active}" data-act="${act}" data-arg="${id}"><span class="eg-tab__label">${l}</span></button>`).join('')}</div>`;
+}
+export function row(label, o = {}) {
+  return `<button class="row${o.on ? ' on' : ''}" type="button"${o.act ? ` data-act="${o.act}" data-arg="${esc(o.arg == null ? '' : o.arg)}"` : ''}>${o.lead || ''}<span class="lbl">${label}${o.sub ? `<span class="sub2">${o.sub}</span>` : ''}</span>${o.right || ''}</button>`;
+}
+
+/* p is { off, was, now } in dollars; was/now may be null when Steam gives no price */
+export const priceHtml = p => p.now == null ? '' : p.off ? `<span class="off">-${p.off}%</span><span class="was">${money(p.was)}</span><span class="now">${money(p.now)}</span>` : `<span class="now">${p.now === 0 ? 'Free' : money(p.now)}</span>`;
+export const stat = (k, v, extra = '') => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${extra}</div>`;
+export const bar = (pct, attr = '') => `<div class="bar"><i style="width:${pct}%"${attr}></i></div>`;
+export const PLAT = { windows: 'Windows', mac: 'macOS', linux: 'SteamOS + Linux' };
