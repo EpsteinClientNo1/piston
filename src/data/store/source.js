@@ -36,6 +36,12 @@
  * @property {() => void} retry                            forget failures so the next load tries again
  */
 import { strict } from './strict.js';
+import { plus } from '../experimental/store-plus.js';
+import { enabled } from '../experimental/index.js';
 
+/* The documented source, unless the person has switched on the experimental 'store-plus' feature (Settings). The views
+ * hold `store` once and read through it, so flipping the switch changes what they get on the next render. */
+const live = () => (enabled('store-plus') ? plus : strict);
 /** @type {StoreSource} */
-export const store = strict;
+export const store = new Proxy({}, { get: (_, key) => live()[key] });
+export const plusOn = () => live() === plus;

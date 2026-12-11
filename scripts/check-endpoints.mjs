@@ -4,9 +4,8 @@
  *
  * Three rules. BANNED strings (undocumented store endpoints, cookie-token sign-in) may not appear anywhere in shipped
  * code. Every `Interface/Method/vN` that does appear in the JS or Rust must be on ALLOWED_METHODS below, which holds
- * only methods with a Steamworks Web API page. The one exception is "plus" mode (see PLUS_FILES): the person can switch
- * on prices, featured rows and store page details from two undocumented store endpoints, and the code for that may live
- * only in those files and may use only those two endpoints. Nothing else may import it except the source selector.
+ * only methods with a Steamworks Web API page. The one exception is the experimental folders (see EXPERIMENTAL_DIRS):
+ * features the person switches on by hand, each with its own entry on EXPERIMENTAL_ALLOWED.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
@@ -14,13 +13,20 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCAN = ['src', 'src-tauri/src', 'src-tauri/capabilities', 'src-tauri/tauri.conf.json', 'vite.config.js', 'index.html'];
-/* Plus mode: the only files allowed to name the two undocumented store endpoints below. Every other rule (cookies,
- * the other store paths, unlisted Web API methods) still applies to them. */
-const PLUS_FILES = new Set(['src-tauri/src/plus.rs', 'src/data/store/plus.js', 'src/data/store/plus-parse.js', 'src/data/store/plus-consent.js']);
-const PLUS_OK = /store\.steampowered\.com\/api\/(appdetails|featuredcategories)|appdetails|featuredcategories/gi;
-/* Who may import plus code: the selector, and nobody else. strict.js in particular must never reach it. */
-const PLUS_IMPORTERS = new Set(['src/data/store/source.js']);
-const PLUS_IMPORT = /from\s+['"][^'"]*\/(plus|plus-parse|plus-consent)\.js['"]|from\s+['"]\.\/(plus|plus-parse|plus-consent)\.js['"]/;
+/* Experimental, undocumented features (src/data/experimental/ and src-tauri/src/experimental/): the ONLY place an
+ * undocumented endpoint may be named. Inside it, only the endpoints listed in EXPERIMENTAL_ALLOWED are tolerated, and
+ * every other rule (cookies, other store paths, unlisted Web API methods) still applies. Each feature on that list is
+ * a switch in Settings that is off by default (see src/data/experimental/index.js). To add one, add its endpoint here
+ * in the same change as its registry entry. */
+const EXPERIMENTAL_DIRS = ['src/data/experimental/', 'src-tauri/src/experimental/'];
+const EXPERIMENTAL_ALLOWED = [
+  /* store-plus: prices, featured rows and store page details */
+  /store\.steampowered\.com\/api\/(appdetails|featuredcategories)|appdetails|featuredcategories/gi,
+];
+/* Experimental code that fetches or interprets undocumented data may be imported by the source selector only. The
+ * registry (experimental/index.js, which holds no endpoint) may be imported by anyone, e.g. the Settings page. */
+const EXPERIMENTAL_IMPORTERS = new Set(['src/data/store/source.js']);
+const EXPERIMENTAL_IMPORT = /from\s+['"][^'"]*\/experimental\/(?!index\.js['"])[^'"]+['"]/;
 const SKIP = new Set(['vendor', 'node_modules', 'target', 'dist', 'gen']);
 
 const BANNED = [
@@ -60,20 +66,20 @@ function* files(p) {
   for (const e of readdirSync(abs)) if (!SKIP.has(e)) yield* files(join(p, e));
 }
 
-const hits = { BANNED: [], UNLISTED: [], PLUS: [] };
+const hits = { BANNED: [], UNLISTED: [], IMPORT: [] };
 const CODE = /\.(js|mjs|rs)$/;
 for (const p of SCAN) for (const f of files(p)) {
   if (!/\.(js|mjs|rs|json|html)$/.test(f)) continue;
-  const rel = relative(root, f).split('\\').join('/'), plus = PLUS_FILES.has(rel);
+  const rel = relative(root, f).split('\\').join('/'), exp = EXPERIMENTAL_DIRS.some(d => rel.startsWith(d));
   readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-    /* in a plus file the two endpoints are removed from the line first, so everything else on it is still checked */
-    const seen = plus ? line.replace(PLUS_OK, '') : line;
+    /* inside the experimental folders the listed endpoints are removed from the line first, so everything else on it is still checked */
+    const seen = exp ? EXPERIMENTAL_ALLOWED.reduce((l, re) => l.replace(re, ''), line) : line;
     for (const [re, why] of BANNED) if (re.test(seen)) hits.BANNED.push(`${rel}:${i + 1}  ${why}`);
-    if (CODE.test(f) && !plus && !PLUS_IMPORTERS.has(rel) && PLUS_IMPORT.test(line)) hits.PLUS.push(`${rel}:${i + 1}  imports plus mode code, which only src/data/store/source.js may do`);
-    if (CODE.test(f)) for (const m of line.matchAll(METHOD)) if (!ALLOWED_METHODS.has(m[0])) hits.UNLISTED.push(`${relative(root, f)}:${i + 1}  ${m[0]} is not on the list of documented methods`);
+    if (CODE.test(f) && !exp && !EXPERIMENTAL_IMPORTERS.has(rel) && EXPERIMENTAL_IMPORT.test(line)) hits.IMPORT.push(`${rel}:${i + 1}  imports experimental code; only src/data/store/source.js may (the registry experimental/index.js is open to all)`);
+    if (CODE.test(f)) for (const m of seen.matchAll(METHOD)) if (!ALLOWED_METHODS.has(m[0])) hits.UNLISTED.push(`${relative(root, f)}:${i + 1}  ${m[0]} is not on the list of documented methods`);
   });
 }
 
-const bad = [...hits.BANNED, ...hits.UNLISTED, ...hits.PLUS];
+const bad = [...hits.BANNED, ...hits.UNLISTED, ...hits.IMPORT];
 if (bad.length) { console.error(`undocumented Steam endpoints in shipped code:\n  ${[...new Set(bad)].join('\n  ')}`); process.exit(1); }
-console.log(`ok: no undocumented Steam endpoint outside plus mode (${ALLOWED_METHODS.size} documented methods allowed, plus files: ${[...PLUS_FILES].length})`);
+console.log(`ok: no undocumented Steam endpoint outside the experimental folders (${ALLOWED_METHODS.size} documented methods allowed; experimental folders are checked against their own list)`);
