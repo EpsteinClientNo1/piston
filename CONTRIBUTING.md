@@ -9,6 +9,7 @@ Follow the one-command setup in the [README](README.md#run-it) for your system, 
 ## Before you open a pull request
 
 - `npm run check` passes (lint, build, browser smoke test, clippy, Rust tests). CI runs the same on Linux, Windows and macOS.
+- Performance budgets hold. CI runs `npm run perf:run` (locally `npm run perf`, which builds first): it renders a generated 2,000-game library in Chromium and checks startup, sort/filter/search, "Show more", scrolling and bundle size against `perf/budgets.json`. Timings are medians with generous limits (and extra slack on Windows and macOS runners), sizes and counts are exact. If a pull request legitimately needs more, raise that one budget in the same pull request and say why. If your browser download is not Playwright's own, set `PISTON_CHROMIUM` to a Chromium binary.
 - One concern per pull request, with a description of what changed and how you checked it.
 - Do not reformat files you are not otherwise changing.
 

@@ -10,7 +10,7 @@ import { onArtChange, resetArt } from './data/art.js';
 import { retryAch, clearAch } from './data/achievements.js';
 import { active, pct } from './data/downloads.js';
 import { startBridge, onBridge, steam as steamOpen, installedApp, hasSteam } from './data/bridge.js';
-import { library, SORTS, sortKey } from './views/library.js';
+import { library, showMore, SORTS, sortKey } from './views/library.js';
 import { ACH_SORTS } from './views/library-game.js';
 import { store, storeSearchInput } from './views/store.js';
 import { downloads, patchLive } from './views/downloads.js';
@@ -199,7 +199,7 @@ const ACT = {
     catch (e) { toast('Couldn’t remove the key', fail(e).message); }
   },
   signout: async () => { await signOut(); clearAch(); renderAccount(); S.game = null; S.shown = 60; render(); toast('Signed out', 'Your Steam ID and key are removed from this device. Back to the starter library.'); },
-  showmore: () => { S.shown = (S.shown || 60) + 60; render({ keepScroll: true }); },
+  showmore: () => { if (!showMore()) { S.shown = (S.shown || 60) + 60; render({ keepScroll: true }); } },
   retryowned: () => { retryOwned(); render(); },
   retryach: id => { retryAch(id); render(); },
   /* library filter and sort; the sort is remembered, the filter is not */
