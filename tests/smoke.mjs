@@ -33,6 +33,7 @@ const base = `http://localhost:${server.address().port}`;
 const read = n => JSON.parse(readFileSync(join(fx, n), 'utf8'));
 /* Rust's parsed shapes: the app list page as store_search returns it, and the reviews fixture the Rust tests keep in step with the parser */
 const catalogue = read('app_list_page.json').response.apps.map(a => ({ appid: a.appid, name: a.name }));
+const plusDetails = read('plus_appdetails_413150.json')['413150'].data, plusFeatured = read('plus_featured.json');
 const reviews = read('reviews_413150.json'), news = read('news.json'), players = read('players_413150.raw.json').response.player_count;
 
 /* What the Rust bridge would report for a machine with Steam: two games installed, plus a runtime that is not a game. */
@@ -46,7 +47,7 @@ const bridgeState = {
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
-await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => {
+await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState, plusDetails, plusFeatured }) => {
   window.__calls = []; window.__catalogue = 'ready';
   window.__bridge = bridgeState;
   const cbs = {}, listeners = {}; let cbn = 0;
@@ -58,6 +59,15 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
       window.__calls.push([cmd, a]);
       if (cmd === 'steam_news') return news;
       if (cmd === 'store_names') return {};
+      /* the experimental store: the gate in Rust refuses while it is off, like the real one */
+      if (cmd === 'experimental_set') { (window.__exp = window.__exp || {})[a.id] = a.enabled; return null; }
+      if (cmd === 'plus_app_details' || cmd === 'plus_featured') {
+        if (!(window.__exp && window.__exp['store-plus'])) throw 'That experimental feature is switched off. Turn it on in Settings.';
+        if (cmd === 'plus_featured') return plusFeatured;
+        const names = { 413150: 'Stardew Valley', 1145360: 'Hades', 1426210: 'It Takes Two' };
+        if (names[a.appid]) return { ...plusDetails, steam_appid: a.appid, name: names[a.appid] };
+        throw 'steam has no store page data for this app';
+      }
       if (cmd === 'store_search') {
         if (window.__catalogue !== 'ready') return { status: window.__catalogue, results: [], known: 0 };
         const q = a.query.toLowerCase();
@@ -111,7 +121,7 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
       throw 'unknown command ' + cmd;
     },
   };
-}, { catalogue, reviews, news, players, bridgeState });
+}, { catalogue, reviews, news, players, bridgeState, plusDetails, plusFeatured });
 /* art404 simulates apps the CDN lacks art for: Hades has only the 616x353 capsule, ELDEN RING has nothing but its small icon */
 let art404 = true; const artHits = [];
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="430"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b2a52"/><stop offset="1" stop-color="#14414a"/></linearGradient></defs><rect width="920" height="430" fill="url(#g)"/></svg>';
@@ -256,6 +266,71 @@ await page.screenshot({ path: `${out}/5-storegame.png` });
 await page.locator('.stage').evaluate(e => e.scrollTo(0, 900)); await page.waitForTimeout(200);
 await page.screenshot({ path: `${out}/5b-storegame-lower.png` });
 check('the removed undocumented store commands are never called', !(await page.evaluate(() => window.__calls.some(c => /steam_app_details|steam_featured/.test(c[0])))));
+
+{ /* experimental (undocumented) features: off by default, one switch each, consent before on */
+  const calls = () => page.evaluate(() => window.__calls.map(c => c[0]));
+  check('by default no undocumented call is made (no plus_*, no experimental switch on)', !(await calls()).some(c => /^plus_/.test(c)) && !(await page.evaluate(() => Object.values(window.__exp || {}).some(Boolean))));
+  check('without plus a store page shows no price, about text or requirements', !/\$\d/.test(await stage()) && await page.locator('.reqs, .about, .price').count() === 0 && await page.locator('.unofficial').count() === 0);
+  await page.locator('[data-act=account]').click(); await settle();
+  await page.locator('.pop').getByText('Experimental features…').click(); await settle();
+  check('the account menu opens the Experimental (undocumented) list', await page.locator('dialog.xdlg[open] #set-experimental-h').count() === 1 && /Experimental \(undocumented\)/.test(await page.locator('dialog.xdlg').innerText()));
+  const sw = () => page.locator('dialog.xdlg .xsw[data-arg=store-plus]');
+  check('every switch starts off, with its risk and what it reads', await sw().getAttribute('aria-checked') === 'false' && /Risk:/.test(await page.locator('dialog.xdlg .xrow').innerText()) && /api\/appdetails/.test(await page.locator('dialog.xdlg .xmore').innerHTML()));
+  await page.screenshot({ path: `${out}/17a-experimental.png` });
+  await sw().click(); await page.waitForTimeout(150);
+  check('turning a feature on asks first, naming the endpoints', await page.locator('dialog.key-dlg:not(.xdlg)[open] .xpoints').count() === 1 && /appdetails/.test(await page.locator('dialog.key-dlg:not(.xdlg)[open]').innerText()));
+  await page.screenshot({ path: `${out}/17b-experimental-consent.png` });
+  await page.getByRole('button', { name: 'Not now' }).click(); await page.waitForTimeout(150);
+  check('declining leaves it off and tells Rust nothing', await sw().getAttribute('aria-checked') === 'false' && !(await page.evaluate(() => (window.__exp || {})['store-plus'])));
+  await sw().click(); await page.waitForTimeout(150);
+  await page.getByRole('button', { name: 'Turn on' }).click(); await page.waitForTimeout(250);
+  check('accepting switches it on, in Rust and in the list', await sw().getAttribute('aria-checked') === 'true' && await page.evaluate(() => window.__exp['store-plus'] === true));
+  check('the choice is kept on this device', await page.evaluate(() => JSON.parse(localStorage.getItem('piston.experimental.v1'))['store-plus'] === true));
+  await page.getByRole('button', { name: 'Done' }).click(); await settle();
+
+  /* with plus on: featured rows on the store home, marked unofficial, prices in USD */
+  await page.locator('[data-act=nav][data-arg=store]').first().click(); await settle(); await page.waitForTimeout(300);
+  const home = await stage();
+  check('plus adds featured rows with prices to the store home', /Featured on Steam/.test(home) && /Special offers/.test(home) && /\$27\.99/.test(home) && /-30%/.test(home) && /Witchfire/.test(home));
+  check('featured rows are marked unofficial', await page.locator('#sec-featured .unofficial').count() === 1);
+  check('free and unpriced items are not shown as a price', !/\$0\.00/.test(home));
+  await page.screenshot({ path: `${out}/17c-store-plus-home.png` });
+  await page.locator('#side [data-act=storesec][data-arg=featured]').click(); await page.waitForTimeout(300);
+  check('the side list gains a Featured entry', await page.locator('#sec-featured').count() === 1);
+
+  /* a game page: price, screenshots, about text, requirements, tags */
+  await page.locator('#sq').fill('takes two'); await page.waitForTimeout(500);
+  await page.locator('#sresults .srow[data-act=sresult]').first().click(); await settle(); await page.waitForTimeout(300);
+  const pg = await stage();
+  check('plus adds the price to the buy box', /\$14\.99/.test(await page.locator('.buy').innerText()) && await page.locator('.buy .unofficial').count() === 1);
+  check('plus adds screenshots as the media carousel', (await page.locator('.mscroll .slide').count()) >= 3 && (await page.locator('.mthumb').count()) >= 3);
+  check('plus adds About, system requirements, languages, genres and release facts', /About this game/.test(pg) && /System requirements/.test(pg) && /Languages supported/.test(pg) && /Indie/.test(pg) && /Feb 26, 2016/.test(pg) && /ConcernedApe/.test(pg));
+  check('every plus block is labelled unofficial', (await page.locator('.stage .unofficial').count()) >= 4);
+  check('documented sections still show beside it', /Overwhelmingly Positive/.test(pg) && (await page.locator('.rev').count()) === 3);
+  check('buying still happens on Steam', /Buying is on Steam/.test(pg) && await page.locator('.stage [data-act=open][data-arg="https://store.steampowered.com/app/1426210"]').count() >= 2);
+  await page.screenshot({ path: `${out}/17d-store-plus-game.png` });
+
+  /* an app plus has no page for: the documented page stands, with a note and a retry */
+  await page.locator('[data-act=back]').first().click(); await settle();
+  await page.locator('#sq').fill('Cyberpunk'); await page.waitForTimeout(500);
+  await page.locator('#sresults .srow', { hasText: 'Cyberpunk 2077' }).click(); await settle(); await page.waitForTimeout(300);
+  check('when plus has no page for a game it says so and offers a retry', /No Plus details for this game/.test(await stage()) && await page.locator('.stage [data-act=plusretry]').count() === 1);
+  check('the strict page is intact in that case', await page.locator('.stage [data-act=open][data-arg="https://store.steampowered.com/app/1091500"]').count() >= 2);
+
+  /* switch it off again: nothing plus remains, and no further plus_* call is made */
+  await page.locator('[data-act=account]').click(); await settle();
+  await page.locator('.pop').getByText('Experimental features…').click(); await settle();
+  await sw().click(); await page.waitForTimeout(250);
+  check('turning it off is immediate and tells Rust', await sw().getAttribute('aria-checked') === 'false' && await page.evaluate(() => window.__exp['store-plus'] === false));
+  await page.getByRole('button', { name: 'Done' }).click(); await settle();
+  const before = (await calls()).filter(c => /^plus_/.test(c)).length;
+  await page.locator('[data-act=back]').first().click(); await settle(); await page.waitForTimeout(300);
+  check('with plus off again the store home has no featured rows or unofficial tags', await page.locator('#sec-featured').count() === 0 && await page.locator('.unofficial').count() === 0);
+  await page.locator('#sq').fill('takes two'); await page.waitForTimeout(500);
+  await page.locator('#sresults .srow[data-act=sresult]').first().click(); await settle(); await page.waitForTimeout(300);
+  check('and a store page is back to documented data only', !/\$\d/.test(await stage()) && await page.locator('.reqs, .about, .price').count() === 0 && (await calls()).filter(c => /^plus_/.test(c)).length === before);
+  await page.locator('[data-act=back]').first().click(); await settle();
+}
 
 check('Downloads is not a tab in the header', !/Downloads/.test(await page.locator('#nav').innerText()) && await page.locator('#nav [data-arg=downloads]').count() === 0);
 check('no ring with nothing downloading', !(await page.locator('#dlring').isVisible()));

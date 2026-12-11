@@ -15,8 +15,11 @@ import { ACH_SORTS } from './views/library-game.js';
 import { store, storeSearchInput, storeSearchKey, storeActs } from './views/store.js';
 import { downloads, patchLive } from './views/downloads.js';
 import { gm } from './data/model.js';
+import { store as storeData } from './data/store/source.js';
 import { version } from './data/version.js';
 import { friendsSide } from './views/friends.js';
+import { toggleFeature, openExperimentalDialog, refreshExperimentalDialog } from './views/experimental.js';
+import { syncExperimental } from './data/experimental/index.js';
 
 const E = window.EnigmaDS;
 const VIEWS = { library, store, downloads };
@@ -150,6 +153,14 @@ const ACT = {
   srecent: q => storeActs.srecent(q), sclear: () => storeActs.sclear(), smore: () => storeActs.smore(), sretry: () => storeActs.sretry(),
   /* wishlist and cart are Steam's: open the game's store page in the Steam app, where its buttons are */
   wish: id => handoff('store', +id),
+  /* experimental (undocumented) features: one switch each, off by default */
+  plusretry: () => { storeData.retry(); render({ keepScroll: true }); },
+  exp: () => { closePop(); openExperimentalDialog(); },
+  xtoggle: async id => {
+    try { if (await toggleFeature(id)) toast('Experimental setting changed', 'Applied. You can change it again any time in Settings.'); }
+    catch (e) { toast('Couldn’t change that setting', String((e && e.message) || e).slice(0, 160)); }
+    refreshExperimentalDialog(); render({ keepScroll: true });
+  },
   storesec: id => {
     if (S.app || S.view !== 'store') navigate({ view: 'store', app: null, storeSec: id });
     else S.storeSec = id;
@@ -195,6 +206,7 @@ const ACT = {
       web('Purchase history', 'history', 'https://store.steampowered.com/account/history/'),
       web('Support and refunds', 'circle-help', 'https://help.steampowered.com/'),
     ] });
+    sections.push({ label: 'Piston', items: [{ label: 'Experimental features…', icon: 'triangle-alert', onSelect: ACT.exp }] });
     if (signedIn()) sections.push({ items: [{ label: 'Sign out', icon: 'log-out', danger: true, onSelect: ACT.signout }] });
     openPop(E.Menu({ sections, onSelect: closePop, onClose: closePop }), el);
   },
@@ -336,6 +348,7 @@ export function boot() {
   /* what Steam has on disk: a change in state redraws (debounced); a change in progress only moves the bars */
   onBridge(kind => { if (kind === 'shape') schedule(); else { syncDl(); patchLive($('#stage')); } });
   startBridge();
+  syncExperimental().then(() => render({ keepScroll: true }));
   render();
   /* pick up a session saved by an earlier run */
   if (inTauri()) restore().then(() => { renderAccount(); render(); });

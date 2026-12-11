@@ -1,7 +1,8 @@
 import { S } from '../state.js';
 import { esc } from '../lib/util.js';
 import { ic, btn, row, art, mini } from '../ui/kit.js';
-import { store as data } from '../data/store/source.js';
+import { store as data, plusOn } from '../data/store/source.js';
+import { featuredBlock, tag } from './store-plus.js';
 import { LINKS, GENRES, appIdFromText } from '../data/store/links.js';
 import { recentSearches, rememberSearch, clearSearches } from '../data/store/recent.js';
 import { ids, recentIds } from '../data/source.js';
@@ -144,19 +145,20 @@ const tile = g => `<button class="tile" type="button" data-act="sapp" data-arg="
 
 export const store = {
   load() {
-    if (S.app) return [data.loadApp(S.app), data.loadNews(S.app, 3).catch(() => {}), data.loadReviews(S.app).catch(() => {}), data.loadPlayers(S.app).catch(() => {})];
+    if (S.app) return [data.loadApp(S.app), data.loadNews(S.app, 3).catch(() => {}), data.loadReviews(S.app).catch(() => {}), data.loadPlayers(S.app).catch(() => {}), ...(data.caps.description ? [data.loadDetails(S.app).catch(() => {})] : [])];
     if (S.sq && found.q !== S.sq) storeSearchInput(S.sq);
-    return [];
+    return data.caps.shelves ? [data.loadFeatured().catch(() => {})] : [];
   },
   side() {
     const r = (id, label, icon) => row(label, { lead: ic(icon), act: 'storesec', arg: id, on: !S.app && (S.storeSec || 'search') === id });
     return `<div class="sec">Store</div>
-      ${r('search', 'Find a game', 'Search01Icon')}${r('library', signedIn() ? 'From your library' : 'Starter games', 'GameController03Icon')}${r('genres', 'Genres and tags', 'Tag01Icon')}${r('account', 'Wishlist and cart', 'FavouriteIcon')}
+      ${r('search', 'Find a game', 'Search01Icon')}${data.caps.shelves ? r('featured', 'Featured', 'SparklesIcon') : ''}${r('library', signedIn() ? 'From your library' : 'Starter games', 'GameController03Icon')}${r('genres', 'Genres and tags', 'Tag01Icon')}${r('account', 'Wishlist and cart', 'FavouriteIcon')}
       <div class="sec">On Steam</div>
       ${BROWSE.map(([label, icon, url]) => row(label, { lead: ic(icon), right: ext(), act: 'open', arg: url })).join('')}
       ${row('Steam store', { lead: ic('Store01Icon'), right: ext(), act: 'open', arg: LINKS.home })}
       ${row('Community', { lead: ic('UserGroupIcon'), right: ext(), act: 'open', arg: 'https://steamcommunity.com/' })}
-      <div class="side-card"><div class="cap">Piston shows reviews, player counts and news for any game. Prices, descriptions, screenshots, buying and wishlists are on Steam, one click away. Piston has no account or checkout of its own.</div></div>`;
+      <div class="side-card"><div class="cap">${plusOn() ? `${tag()} Plus is on: prices, descriptions and screenshots come from Steam’s store website, not a documented API.` : 'Piston shows reviews, player counts and news for any game. Prices, descriptions, screenshots, buying and wishlists are on Steam, one click away.'} Piston has no account or checkout of its own.</div>
+        <div class="actions" style="margin-top:8px">${btn('Experimental features…', { variant: 'ghost', act: 'exp' })}</div></div>`;
   },
   stage() {
     if (S.app) return storeGame(S.app);
@@ -167,10 +169,11 @@ export const store = {
       <div class="storebar" id="sec-search"><label class="eg-search"><span class="eg-search__pill">${ic('Search01Icon')}<input id="sq" class="eg-search__input" type="search" placeholder="Search by name, or paste a Steam link or app id" aria-label="Search for a game" autocomplete="off" spellcheck="false" maxlength="80" value="${esc(S.sq)}"></span></label></div>
       <div id="sresults" aria-live="polite">${results()}</div>
       <section class="card promo" aria-label="Steam store" style="margin-top:20px">
-        ${art(hue, 'promo-art', 150, `<div style="position:relative"><div class="kicker">Steam store</div><p class="big" style="margin-top:8px">Find your next game</p><p class="muted" style="margin:10px 0 0;max-width:46ch">Piston shows what Steam shares with apps: reviews, player counts and news. Descriptions, prices, screenshots and system requirements open on Steam’s own page.</p></div>
+        ${art(hue, 'promo-art', 150, `<div style="position:relative"><div class="kicker">Steam store</div><p class="big" style="margin-top:8px">Find your next game</p><p class="muted" style="margin:10px 0 0;max-width:46ch">${plusOn() ? 'Reviews, player counts and news come from Steam’s documented data. Prices, screenshots and descriptions are Plus data from Steam’s store website, marked unofficial.' : 'Piston shows what Steam shares with apps: reviews, player counts and news. Descriptions, prices, screenshots and system requirements open on Steam’s own page.'}</p></div>
           <div class="actions" style="position:relative;margin-top:8px">${btn('Open the Steam store', { variant: 'primary', trail: 'ArrowUpRight01Icon', act: 'open', arg: LINKS.home })}${btn('Open it in the Steam app', { variant: 'raised', act: 'steam', arg: 'storehome' })}</div>`)}
         <div class="side-deals"><div class="sec" style="margin:14px 4px 6px">Browse on Steam</div>${BROWSE.map(browseRow).join('')}</div>
       </section>
+      ${data.caps.shelves ? `<div style="margin-top:28px">${featuredBlock()}</div>` : ''}
       ${src.length ? `<div class="head" id="sec-library"><h2 class="t2">${signedIn() ? 'From your library' : 'Starter games'}</h2></div><div class="deals">${src.map(tile).join('')}</div>` : `<div class="head" id="sec-library"><h2 class="t2">${signedIn() ? 'From your library' : 'Starter games'}</h2></div><div class="card empty-card"><div class="t3">${signedIn() ? 'No games to show yet' : 'Nothing here yet'}</div><div class="cap">${signedIn() ? 'Your owned games appear here once they load.' : 'Games you add to your library show up here.'}</div></div>`}
       <div style="margin-top:28px">${genreCard()}</div>
       <div style="margin-top:28px">${accountCard()}</div>

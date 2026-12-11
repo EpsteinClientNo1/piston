@@ -93,6 +93,15 @@ What this means on screen:
 
 Not verified from the build sandbox (it cannot reach `api.steampowered.com`), so check them on a machine that can: the exact `GetAppList` response fields (the Steamworks page lists `appid`, `last_modified` and `price_change_number` but prints no schema) and whether a user key works on `api.steampowered.com` for it (the page shows the publisher host `partner.steam-api.com`); the `GetNumberOfCurrentPlayers` field names; `GetAppReviews` with `input_json` returning the documented fields; whether `store.steampowered.com/wishlist/` and the browse pages behave as expected when opened from the app. The fixtures in `tests/fixtures` are written from the docs, not recorded.
 
+## Experimental (undocumented) features
+
+Everything above uses data Steam documents. The exceptions are features the person switches on by hand, listed in `src/data/experimental/index.js` and shown with a switch, a risk line and the exact endpoints in **Experimental features…** (account menu and the store's side panel; the Settings page embeds the same `experimentalSection()`). All are off by default, turning one on asks first, and turning it off is immediate. Their code lives only in `src/data/experimental/` and `src-tauri/src/experimental/`.
+
+- **Plus store data** (`store-plus`) reads Steam's undocumented store website endpoints `store.steampowered.com/api/appdetails` and `/api/featuredcategories`, with the app id, `cc=us` and `l=en` and nothing else (no account, cookie, key). It adds featured rows (specials, top sellers, new releases, coming soon) with prices, and on a game page the price, screenshots, description, tags, release facts, system requirements and languages. Every block is tagged **Unofficial**. Prices are US dollars. It needs the desktop app (`npm run app`); the browser dev view has no proxy for the store site. If Valve changes or blocks the endpoints the store falls back to its documented data with a retry note.
+- Rust keeps its own gate (`experimental::Gate`): every experimental command starts with `gate.require(ID)` and refuses until the UI has said the feature is on, so a UI bug cannot reach an undocumented endpoint.
+- `npm run check:endpoints` bans undocumented endpoints everywhere except those two folders, and inside them accepts only the endpoints on `EXPERIMENTAL_ALLOWED`. Only `src/data/store/source.js` may import experimental code (the registry `experimental/index.js` is open to all). To add a feature: registry entry, id in `KNOWN` in `src-tauri/src/experimental/mod.rs`, code in the two folders, its endpoint on `EXPERIMENTAL_ALLOWED`.
+- Fixtures `tests/fixtures/plus_*.json` are recorded from Steam on 2026-12-11 and trimmed.
+
 ## Sign-in
 
 Two steps, both on documented Steam interfaces. Piston never sees a password.
