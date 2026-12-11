@@ -81,6 +81,9 @@ pub struct Manifest {
     /// unix seconds of the last completed install or update, 0 if absent
     pub last_updated: u64,
     pub build_id: u64,
+    /// SteamID64 in the `LastOwner` field, 0 if absent. Piston only compares it with the signed-in SteamID; what Steam
+    /// writes here for a game borrowed through Family Sharing has not been verified on a real install.
+    pub last_owner: u64,
     pub target_build_id: u64,
     pub bytes_to_download: u64,
     pub bytes_downloaded: u64,
@@ -140,6 +143,7 @@ pub fn parse(src: &str, appid_hint: Option<u32>) -> Result<Manifest, ManifestErr
         size_on_disk: num(s, "SizeOnDisk"),
         last_updated: num(s, "LastUpdated"),
         build_id: num(s, "buildid"),
+        last_owner: num(s, "LastOwner"),
         target_build_id: num(s, "TargetBuildID"),
         bytes_to_download: num(s, "BytesToDownload"),
         bytes_downloaded: num(s, "BytesDownloaded"),
@@ -247,6 +251,7 @@ mod tests {
         assert_eq!(m.size_on_disk, 49_837_011_968, "sizes past 4 GB must not wrap");
         assert_eq!(m.last_updated, 1_733_900_000);
         assert_eq!((m.build_id, m.target_build_id), (16_000_001, 16_000_001));
+        assert_eq!(m.last_owner, 76_561_198_000_000_000);
         assert_eq!(m.auto_update, AutoUpdate::Always);
         assert_eq!(m.fraction(), None);
     }
@@ -297,7 +302,7 @@ mod tests {
         let m = parse(MINIMAL, Some(4000)).unwrap();
         assert_eq!(m.appid, 4000);
         assert_eq!(m.name, "garrysmod", "falls back to the install folder when there is no name");
-        assert_eq!((m.size_on_disk, m.last_updated, m.state_flags), (0, 0, 0));
+        assert_eq!((m.size_on_disk, m.last_updated, m.state_flags, m.last_owner), (0, 0, 0, 0));
         assert_eq!(m.status(), (Status::Unknown, None));
     }
 

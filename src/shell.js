@@ -6,6 +6,7 @@ import { ic, ibtn, btn, tabs, profileAvatar } from './ui/kit.js';
 import { acct, restore, signIn, cancelSignIn, saveKey, removeKey, retryOwned, signOut, signedIn, needsKey, fail } from './data/account.js';
 import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
+import { onArtChange, resetArt } from './data/art.js';
 import { retryAch, clearAch } from './data/achievements.js';
 import { active, pct } from './data/downloads.js';
 import { startBridge, onBridge, steam as steamOpen, installedApp, hasSteam } from './data/bridge.js';
@@ -50,6 +51,8 @@ export function render({ keepScroll = false } = {}) {
   const settled = () => { if (my === token && version() !== seen) schedule(); };
   for (const p of [view.load ? view.load() : []].flat(2).filter(Boolean)) Promise.resolve(p).then(settled, settled);
 }
+/* a cover that Steam's CDN does not have: data/art.js asks for a render so the next fallback (or the placeholder) shows */
+onArtChange(() => schedule());
 function schedule() {
   if (scheduled) return;
   scheduled = setTimeout(() => { scheduled = 0; render({ keepScroll: true }); }, 60);
@@ -130,7 +133,7 @@ const ACT = {
   steammain: () => handoff('main'),
   fav: id => { const on = toggleFav(id); render({ keepScroll: true }); toast(on ? 'Added to favourites' : 'Removed from favourites', gm(id).title); },
   libadd: id => { add(id); render({ keepScroll: true }); toast('Added to library', gm(id).title); },
-  retry: () => { retry(); render(); },
+  retry: () => { retry(); resetArt(); render(); },
   sapp: id => navigate({ view: 'store', app: +id }),
   storesec: id => {
     if (S.app || S.view !== 'store') navigate({ view: 'store', app: null, storeSec: id });

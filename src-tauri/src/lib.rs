@@ -33,6 +33,7 @@ pub fn run() {
             account::steam_remove_api_key,
             account::steam_sign_out,
             account::steam_owned_games,
+            account::steam_player_names,
             achievements::steam_achievements,
             friends::steam_friends,
             bridge::steam_bridge_status,

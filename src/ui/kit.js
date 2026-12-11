@@ -1,6 +1,7 @@
 /* Small HTML builders shared by every view. They return strings; the shell owns the DOM. */
 import { HGI } from './icons.js';
-import { esc, money, safeUrl } from '../lib/util.js';
+import { esc, money } from '../lib/util.js';
+import { chain, pick } from '../data/art.js';
 
 export const ic = (n, s = 16) => `<svg class="eg-icon" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" aria-hidden="true">${HGI[n] || ''}</svg>`;
 
@@ -33,19 +34,21 @@ export function avatar(name, h, size = 'sm', status, img = '') {
 }
 
 /* Art follows the role: library capsule for covers, library hero for the game page band, header capsule elsewhere.
- * Each role lists its image first and the header after it, so a missing file falls back to the header. */
-const layers = (x, cls) => {
-  const s = x.sd; if (!s || !s.header) return '';
-  const list = /\bcover\b/.test(cls) && !/\bwide\b/.test(cls) ? [s.capsule, s.header] : /\bgband\b|\bpromo-art\b/.test(cls) ? [s.hero, s.header] : [s.header];
-  return list.map(safeUrl).filter(Boolean).map(u => `url('${u}')`).join(',');
-};
+ * data/art.js lists the fallbacks for each role and returns the first one Steam's CDN actually has. */
+const role = cls => /\bcover\b/.test(cls) && !/\bwide\b/.test(cls) ? 'cover' : /\bgband\b|\bpromo-art\b/.test(cls) ? 'hero' : 'wide';
+/* the 32px app icon from the owned-games list; it is only a last resort, never stretched over a whole tile */
+const iconOf = x => (x.own && x.own.icon) || '';
+const artUrl = (x, r, icon = '') => (x.sd ? pick(chain(x.id || x.sd.app, r, icon)) : '');
 export const art = (x, cls, size, inner = '', tag = 'div', attrs = '') => {
-  const p = layers(x, cls), band = p && inner && !/\bcover\b/.test(cls);
-  return `<${tag} class="art ${cls}${p ? ' photo' : ''}${band ? ' band' : ''}" style="--h:var(--hue-${x.hue})${p ? `;background-image:${p}` : ''}"${attrs}>${p ? '' : `<span class="glyph">${ic(x.icon || 'GameController03Icon', size)}</span>`}${inner}</${tag}>`;
+  const p = artUrl(x, role(cls)), band = p && inner && !/\bcover\b/.test(cls);
+  /* no art at all: a tidy tile with the game's own small Steam icon (when Steam gave one) above the title the view puts in */
+  const ico = !p && role(cls) === 'cover' ? pick([iconOf(x)]) : '';
+  return `<${tag} class="art ${cls}${p ? ' photo' : ''}${band ? ' band' : ''}" style="--h:var(--hue-${x.hue})${p ? `;background-image:url('${p}')` : ''}"${attrs}>${p ? '' : `<span class="glyph">${ic(x.icon || 'GameController03Icon', size)}</span>`}${ico ? `<span class="appicon" style="background-image:url('${ico}')"></span>` : ''}${inner}</${tag}>`;
 };
-export const mini = x => x.sd && safeUrl(x.sd.capsule) && x.sd.header
-  ? `<span class="mini photo" style="background-image:url('${safeUrl(x.sd.capsule)}'),url('${safeUrl(x.sd.header)}')"></span>`
-  : `<span class="mini" style="--h:var(--hue-${x.hue})">${ic(x.icon || 'GameController03Icon', 15)}</span>`;
+export const mini = x => {
+  const p = artUrl(x, 'cover', iconOf(x));
+  return p ? `<span class="mini photo" style="background-image:url('${p}')"></span>` : `<span class="mini" style="--h:var(--hue-${x.hue})">${ic(x.icon || 'GameController03Icon', 15)}</span>`;
+};
 
 export function tabs(items, active, act, track) {
   return `<div class="eg-tabbar${track ? ' eg-tabtrack' : ''}" role="tablist">${items.map(([id, l]) => `<button class="eg-tab${id === active ? ' eg-tab--active' : ''}" type="button" role="tab" aria-selected="${id === active}" data-act="${act}" data-arg="${id}"><span class="eg-tab__label">${l}</span></button>`).join('')}</div>`;

@@ -93,6 +93,8 @@ pub fn parse_owned(v: &Value) -> Result<Vec<Value>, ApiError> {
                     "name": g["name"].as_str().unwrap_or_default(),
                     "playtime_forever": g["playtime_forever"].as_u64().unwrap_or(0),
                     "rtime_last_played": g["rtime_last_played"].as_u64().unwrap_or(0),
+                    /* the hash of the small app icon, kept only when it looks like one (40 hex digits) */
+                    "img_icon_url": g["img_icon_url"].as_str().filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())).unwrap_or_default(),
                     /* Steam leaves these out when they are zero */
                     "playtime_2weeks": g["playtime_2weeks"].as_u64().unwrap_or(0),
                     "playtime_windows_forever": g["playtime_windows_forever"].as_u64().unwrap_or(0),
@@ -112,6 +114,28 @@ pub fn parse_owned(v: &Value) -> Result<Vec<Value>, ApiError> {
     ))
 }
 
+/// `GetPlayerSummaries` for several people at once (Steam takes up to 100 ids): `steamid` and display name for each
+/// profile Steam returned. Ids Steam does not know are simply absent.
+pub fn parse_names(v: &Value) -> Vec<Value> {
+    v["response"]["players"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| {
+                    let id = p["steamid"].as_str().filter(|i| valid_steamid(i))?;
+                    let name = p["personaname"].as_str().filter(|n| !n.is_empty())?;
+                    Some(json!({ "steamid": id, "name": name }))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub async fn player_names(client: &SteamClient, base: &str, key: &str, ids: &[String]) -> Result<Vec<Value>, ApiError> {
+    let url = format!("{base}/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={}&format=json", ids.join(","));
+    Ok(parse_names(&client.fetch_json(&url).await?))
+}
+
 pub async fn player_summary(client: &SteamClient, base: &str, key: &str, steamid: &str) -> Result<Summary, ApiError> {
     let url = format!("{base}/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={steamid}&format=json");
     parse_summary(&client.fetch_json(&url).await?)
@@ -125,6 +149,17 @@ pub async fn owned_games(client: &SteamClient, base: &str, key: &str, steamid: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_skip_bad_ids_and_empty_names() {
+        let v = json!({"response":{"players":[
+            {"steamid":"76561198000000001","personaname":"Lender"},
+            {"steamid":"nope","personaname":"X"},
+            {"steamid":"76561198000000002","personaname":""},
+        ]}});
+        assert_eq!(parse_names(&v), vec![json!({"steamid":"76561198000000001","name":"Lender"})]);
+        assert!(parse_names(&json!({})).is_empty());
+    }
 
     #[test]
     fn key_format() {
@@ -170,8 +205,13 @@ mod tests {
         assert_eq!(g[0]["playtime_deck_forever"], 400);
         /* absent fields are zero, not missing */
         assert_eq!(g[2]["playtime_2weeks"], 0);
-        /* only the fields the UI uses are passed on */
-        assert!(g[0].get("img_icon_url").is_none());
+        /* only the fields the UI uses are passed on, and an icon hash only when it is 40 hex digits ("abc" is not) */
+        assert_eq!(g[0]["img_icon_url"], "");
+        assert!(g[0].get("has_community_visible_stats").is_none());
+        let with_icon = json!({"response":{"games":[{"appid":7,"name":"X","img_icon_url":"0123456789abcdef0123456789ABCDEF01234567"},{"appid":8,"name":"Y","img_icon_url":"../../evil"}]}});
+        let g = parse_owned(&with_icon).unwrap();
+        assert_eq!(g[0]["img_icon_url"], "0123456789abcdef0123456789ABCDEF01234567");
+        assert_eq!(g[1]["img_icon_url"], "");
     }
 
     #[test]

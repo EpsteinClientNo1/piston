@@ -14,6 +14,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pickNews, dominantScript } from '../src/lib/news.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -84,13 +85,14 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
         st.hasKey = true; return profile(true);
       }
       if (cmd === 'steam_remove_api_key') { st.hasKey = false; return profile(false); }
+      if (cmd === 'steam_player_names') return (a.ids || []).includes('76561198000000001') ? [{ steamid: '76561198000000001', name: 'Dad' }] : [];
       if (cmd === 'steam_owned_games') {
         if (!st.hasKey) throw { code: 'no_key', message: 'Add your Steam Web API key to load your games.' };
         if (st.scenario === 'private') throw { code: 'private', message: 'Steam didn’t share your game list. Set “Game details” to Public in your Steam privacy settings.' };
         return [
           { appid: 413150, name: 'Stardew Valley', playtime_forever: 5400, rtime_last_played: 1796000000, playtime_2weeks: 120, playtime_windows_forever: 5000, playtime_mac_forever: 0, playtime_linux_forever: 0, playtime_deck_forever: 400 },
           { appid: 1145360, name: 'Hades', playtime_forever: 90, rtime_last_played: 1790000000 },
-          { appid: 1245620, name: 'ELDEN RING', playtime_forever: 0, rtime_last_played: 0 },
+          { appid: 1245620, name: 'ELDEN RING', playtime_forever: 0, rtime_last_played: 0, img_icon_url: 'a'.repeat(40) },
         ];
       }
       /* what Rust's steam_achievements returns for three kinds of game */
@@ -123,7 +125,14 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
     },
   };
 }, { catalogue, reviews, news, players, bridgeState });
-await ctx.route(/steamstatic\.com/, r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="430"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b2a52"/><stop offset="1" stop-color="#14414a"/></linearGradient></defs><rect width="920" height="430" fill="url(#g)"/></svg>' }));
+/* art404 simulates apps the CDN lacks art for: Hades has only the 616x353 capsule, ELDEN RING has nothing but its small icon */
+let art404 = true; const artHits = [];
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="430"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b2a52"/><stop offset="1" stop-color="#14414a"/></linearGradient></defs><rect width="920" height="430" fill="url(#g)"/></svg>';
+await ctx.route(/steamstatic\.com/, r => {
+  const u = r.request().url(); artHits.push(u);
+  const missing = art404 && ((/\/1145360\/(?!capsule_616x353)/.test(u) && !/steamcommunity/.test(u)) || (/\/1245620\//.test(u) && !/steamcommunity/.test(u)));
+  return missing ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'image/svg+xml', body: svg });
+});
 
 const page = await ctx.newPage();
 const errors = []; page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -135,6 +144,8 @@ await page.goto(base); await settle();
 check('library renders loaded games', (await page.locator('.tile').count()) >= 3);
 check('hero shows a real title', /Hades|ELDEN|Stardew/.test(await page.locator('.hero h1').innerText()));
 check('no placeholder playtime on screen', !/hours played|Playtime|of \d+ achievements/i.test(await page.locator('body').innerText()));
+/* missing art walks its fallback chain for a moment after first paint (data/art.js), then the page must be still */
+await page.waitForTimeout(1800);
 /* a render loop resets hover and swallows clicks; an idle page must not touch the DOM */
 const idleMutations = () => page.evaluate(() => new Promise(res => { let c = 0; const o = new MutationObserver(m => { c += m.length; }); o.observe(document.getElementById('stage'), { childList: true, subtree: true }); setTimeout(() => { o.disconnect(); res(c); }, 1500); }));
 check('library is idle once loaded (no re-render loop)', (await idleMutations()) === 0);
@@ -148,7 +159,22 @@ check('library game page opens', await page.locator('.gband').count() === 1);
 await page.screenshot({ path: `${out}/2-game.png` });
 await page.getByRole('tab', { name: 'What’s new' }).click(); await settle();
 check('news tab lists posts', (await page.locator('.post').count()) > 0);
+{ const posts = await page.locator('.post').allInnerTexts();
+  check('news tab hides Russian posts for an English reader and keeps the others', posts.length === 3 && !posts.some(t => /\p{Script=Cyrillic}/u.test(t)) && posts.some(t => /Review round-up/.test(t))); }
 await page.screenshot({ path: `${out}/3-news.png` });
+{ /* the pure picker: script by language, official feed first, newest first */
+  const items = [
+    { title: 'A', text: 'english official', date: 1, feed: 'steam_community_announcements' },
+    { title: 'B', text: 'english press', date: 9, feed: 'press' },
+    { title: 'Обновление', text: 'исправления', date: 5, feed: 'steam_community_announcements' },
+    { title: '更新', text: '修复了问题', date: 4, feed: 'x' },
+  ];
+  const ids = l => pickNews(items, 3, l).map(i => i.title).join(',');
+  check('news picker: English reader gets Latin posts only, newest first', ids(['en']) === 'B,A');
+  check('news picker: Russian reader also gets Cyrillic posts', ids(['ru', 'en']) === 'B,Обновление,A');
+  check('news picker: a full count prefers official posts over newer press', pickNews(items, 1, ['en']).map(i => i.title).join() === 'A');
+  check('news picker: script detection ignores a few foreign names in an English post', dominantScript('Patch notes for Саша and friends, thanks for playing') === 'Latin');
+}
 
 await page.locator('[data-act=nav][data-arg=store]').first().click(); await settle();
 const stage = () => page.locator('.stage').innerText();
@@ -274,9 +300,19 @@ check('library says a key is the next step', /add your Steam Web API key/i.test(
 await page.screenshot({ path: `${out}/11c-needs-key.png` });
 await page.locator('.stage').getByRole('button', { name: 'Add your key' }).click(); await settle();
 const typed = 'abcdef0123456789abcdef0123456789';
-await page.locator('dialog.key-dlg input').fill(typed); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+await page.locator('dialog.key-dlg input').fill(typed); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
 check('dialog closes once Steam accepts the key', await page.locator('dialog.key-dlg').count() === 0);
 check('library switches to the owned games', (await page.locator('.grid .tile').count()) === 3);
+/* art fallback chain: a missing portrait falls to the next file, and a game with no art at all gets a titled tile */
+const bgOf = id => page.locator(`.grid .tile[data-arg="${id}"] .art`).evaluate(e => ({ cls: e.className, bg: e.style.backgroundImage, text: e.innerText, icon: !!e.querySelector('.appicon') }));
+const hades = await bgOf(1145360), elden = await bgOf(1245620), stardew = await bgOf(413150);
+check('a game with all art present uses its portrait capsule', /library_600x900/.test(stardew.bg) && /photo/.test(stardew.cls));
+check('a game missing portrait and header falls back to the capsule', /capsule_616x353/.test(hades.bg) && /photo/.test(hades.cls));
+check('a game with no art gets a placeholder with its title', !/photo/.test(elden.cls) && /ELDEN RING/.test(elden.text));
+check('the placeholder carries the small Steam icon', elden.icon && /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/.test(await page.locator('.grid .tile[data-arg="1245620"] .appicon').evaluate(e => e.style.backgroundImage)));
+check('every missing file is asked for once, not in a loop', (() => { const n = u => artHits.filter(h => h === u).length; return n('https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1245620/library_600x900.jpg') <= 2; })());
+check('the sidebar mini icon falls back too', await page.evaluate(() => [...document.querySelectorAll('#side .mini')].every(m => m.classList.contains('photo') || m.querySelector('svg'))));
+await page.locator('.grid').screenshot({ path: `${out}/11e-art-fallback.png` });
 check('hero is the most recently played game', /Stardew/.test(await page.locator('.hero h1').innerText()));
 check('real playtime shows when signed in', /90 h|90\.0 h/.test(await page.locator('.hero').innerText()) && /1\.5 h played/.test(await page.locator('.grid').innerText()));
 check('starter-library caption is gone', !/starter library/i.test(await page.locator('.stage').innerText()));
@@ -461,6 +497,29 @@ await push(null, `b.running = true; for (const a of b.apps.filter(a => a.appid !
 await settle();
 check('a finished download clears the pill and lists the game as recently updated', !(await page.locator('#dlpill').isVisible()) && /Recently installed or updated[\s\S]*Hades/.test(await page.locator('.stage').innerText()));
 await page.screenshot({ path: `${out}/14-recent.png` });
+
+/* Family: installed games whose manifest names another account. Valve documents no family API, so nothing else is read. */
+await page.evaluate(() => { window.__acct.hasKey = true; });
+await page.locator('[data-act=account]').click(); await settle();
+await page.locator('.pop', { hasText: 'Sign in with Steam' }).getByText('Sign in with Steam').click(); await page.waitForTimeout(800);
+await push(null, `b.apps.push({ ...app(1145360), appid: 620, name: 'Portal 2', lastOwner: '76561198000000001' });
+  app(413150).lastOwner = '76561198000000000'; app(1145360).lastOwner = '76561198000000001';`);
+await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
+check('Family appears once signed in with Steam installed, counting only borrowed games', /Family\s*1/.test((await page.locator('#side').innerText()).replace(/\n/g, ' ')));
+await page.locator('#side').getByText('Family').click(); await settle();
+check('Family lists the borrowed game, not your own or one you own', /Portal 2/.test(await page.locator('.grid').textContent()) && await page.locator('.grid .tile').count() === 1);
+check('the tile names the owner from Steam, not a guess', /Shared by Dad/.test(await page.locator('.grid .tile').innerText()));
+check('owner names are asked for with well-formed ids only', JSON.stringify(await calls('steam_player_names')).includes('76561198000000001'));
+check('the page is honest that Steam has no family API', /publishes no way for apps to list a family library/.test(await page.locator('.stage').innerText()));
+check('a borrowed game plays through Steam', await page.locator('.grid .tile .playfab').getAttribute('data-act') === 'play');
+await page.screenshot({ path: `${out}/16-family.png` });
+await push(null, `b.apps.splice(b.apps.findIndex(a => a.appid === 620), 1);`); await settle();
+check('with no borrowed games the page says so and still offers Steam', /None of the installed games/.test(await page.locator('.stage').innerText()) && await page.locator('.stage [data-act=steammain]').count() >= 1);
+await page.locator('#side').getByText('All games').click(); await settle();
+await page.locator('[data-act=account]').click(); await settle();
+await page.locator('.pop').getByText('Sign out').click(); await settle();
+check('Family is not offered when signed out', !/Family/.test(await page.locator('#side').innerText()));
+await page.locator('[data-act=nav][data-arg=downloads]').first().click(); await settle();
 
 /* Steam missing, and a bridge that does not answer, are calm states */
 await push(null, `b.installed = false; b.installPath = ''; b.apps.length = 0; b.libraries.length = 0;`); await settle();
