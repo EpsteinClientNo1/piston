@@ -10,6 +10,7 @@ mod webapi;
 /// Linux only. WebKitGTK 2.42+ can show a blank window, or exit with a Wayland protocol error, on the proprietary NVIDIA
 /// driver; turning off its DMA-BUF renderer is the known workaround (tauri-apps/tauri#9394). Applied only when that
 /// driver is loaded and the person has not set the variable themselves, so everyone else keeps the faster path.
+#[cfg(target_os = "linux")]
 fn webview_env(nvidia_driver_loaded: bool, already_set: bool) -> Option<(&'static str, &'static str)> {
     (nvidia_driver_loaded && !already_set).then_some(("WEBKIT_DISABLE_DMABUF_RENDERER", "1"))
 }
@@ -60,7 +61,7 @@ pub fn run() {
         .expect("error while running Piston");
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::webview_env;
 
