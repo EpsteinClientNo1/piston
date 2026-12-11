@@ -8,7 +8,7 @@ import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
 import { dl, pct } from './data/downloads.js';
 import { library } from './views/library.js';
-import { store } from './views/store.js';
+import { store, storeSearchInput } from './views/store.js';
 import { downloads } from './views/downloads.js';
 import { gm } from './data/model.js';
 import { version } from './data/version.js';
@@ -32,7 +32,10 @@ export function render({ keepScroll = false } = {}) {
   $('#side').innerHTML = view.side();
   $('#fside').innerHTML = friendsSide();
   st.classList.toggle('spec-on', !!S.spec);
+  /* the store search box keeps focus and caret when a late data render replaces the page */
+  const typing = document.activeElement && document.activeElement.id === 'sq' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   st.innerHTML = `<div class="sheet">${view.stage()}</div>`;
+  if (typing) { const q = $('#sq'); if (q) { q.focus(); q.setSelectionRange(...typing); } }
   mount(st); mount($('#side')); mount($('#fside'));
   $('#nav').innerHTML = tabs(NAV, S.view, 'nav', false);
   if (keepScroll) st.scrollTop = top;
@@ -218,6 +221,7 @@ export function boot() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
     if (e.key === 'Escape') closePop();
   });
+  document.addEventListener('input', e => { if (e.target && e.target.id === 'sq') storeSearchInput(e.target.value); });
   const q = $('#q');
   q.addEventListener('blur', closeSearch);
   q.addEventListener('keydown', e => { if (e.key === 'Escape') { if (q.value) { q.value = ''; S.q = ''; render(); } q.blur(); closeSearch(); } });

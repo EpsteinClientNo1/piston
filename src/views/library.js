@@ -1,10 +1,10 @@
 import { S } from '../state.js';
-import { esc, nf, dateLabel } from '../lib/util.js';
+import { esc, dateLabel } from '../lib/util.js';
 import { ic, btn, ibtn, row, art, mini, stat } from '../ui/kit.js';
 import { favs } from '../data/library.js';
 import { ids, recentIds, isOwned } from '../data/source.js';
 import { acct, loadOwned, hours } from '../data/account.js';
-import { loadApps, loadApp, loadNews, appFailed } from '../data/steam.js';
+import { loadApps, loadApp, loadNews } from '../data/steam.js';
 import { gm } from '../data/model.js';
 import { gamePage } from './library-game.js';
 
@@ -18,14 +18,12 @@ function libList() {
   return l;
 }
 
-/* Tile meta: Steam's own playtime when signed in; otherwise what Steam publishes about the game. */
-const meta = g => g.own ? esc(hours(g.own.minutes) + (g.own.minutes ? ' played' : ''))
-  : g.sd ? esc(g.dev || (g.sd.release ? 'Released ' + g.sd.release : ''))
-  : appFailed(g.id) ? 'Unavailable right now' : '<span class="skeleton" style="width:60%;height:12px"></span>';
+/* Tile meta: Steam's own playtime when signed in. Nothing else about a game is documented data, so nothing else is shown. */
+const meta = g => g.own ? esc(hours(g.own.minutes) + (g.own.minutes ? ' played' : '')) : g.sd ? '' : '<span class="skeleton" style="width:60%;height:12px"></span>';
 
 export function tile(g) {
   return `<button class="tile" type="button" data-act="game" data-arg="${g.id}">
-    ${art(g, 'cover', 132, `<span class="ct">${esc(g.sd || !appFailed(g.id) ? g.title : 'App ' + g.id)}</span><span class="cg">${esc(g.genre)}</span><span class="playfab" data-act="play" data-arg="${g.id}" title="Play in Steam"><span class="fab">${ic('PlayIcon', 16)}</span></span>`)}
+    ${art(g, 'cover', 132, `<span class="ct">${esc(g.title)}</span><span class="cg">${esc(g.genre)}</span><span class="playfab" data-act="play" data-arg="${g.id}" title="Play in Steam"><span class="fab">${ic('PlayIcon', 16)}</span></span>`)}
     <span class="meta">${meta(g)}</span></button>`;
 }
 
@@ -50,14 +48,13 @@ export const library = {
     if (isOwned() && !acct.owned) return `<div class="page">${acct.ownedFailed ? notice(['Couldn’t load your games', esc(acct.ownedFailed) + '<div class="actions" style="justify-content:center;margin-top:14px">' + btn('Try again', { variant: 'raised', act: 'retryowned' }) + '</div>']) : notice(['Loading your library…', 'Fetching your games from Steam.'])}</div>`;
     const l = libList(), rec = recentIds().map(gm);
     const g = rec[0] || (ids().length ? gm(ids()[0]) : null);
-    const stats = g && (g.own
-      ? `${stat('Playtime', esc(hours(g.own.minutes)))}${stat('Last played', g.own.last ? dateLabel(g.own.last) : 'Never')}${stat('Released', esc(g.sd.release || '—'))}${stat('Reviews on Steam', g.sd.recs ? nf(g.sd.recs) : '—')}`
-      : g.sd && `${stat('Released', esc(g.sd.release || '—'))}${stat('Developer', esc(g.dev || '—'))}${stat('Reviews on Steam', g.sd.recs ? nf(g.sd.recs) : '—')}${stat('Achievements', g.sd.ach ? nf(g.sd.ach) : '—')}`);
+    /* Playtime and last played come from the person's own Steam account; a starter-library game has no documented stats */
+    const stats = g && g.own ? `${stat('Playtime', esc(hours(g.own.minutes)))}${stat('Last played', g.own.last ? dateLabel(g.own.last) : 'Never')}` : '';
     const kicker = rec[0] ? 'Continue playing' : 'From your library';
-    const hero = !S.q && g && g.sd && !g.sd.stub ? `<section class="card hero" aria-label="${kicker}">
-        ${art(g, '', 230, `<div style="position:relative"><div class="kicker">${kicker}</div><h1 class="t1" style="font-size:34px;margin-top:6px">${esc(g.title)}</h1><div class="muted">${esc(g.genre)}</div></div>`)}
+    const hero = !S.q && g && g.sd ? `<section class="card hero" aria-label="${kicker}">
+        ${art(g, '', 230, `<div style="position:relative"><div class="kicker">${kicker}</div><h1 class="t1" style="font-size:34px;margin-top:6px">${esc(g.title)}</h1></div>`)}
         <div class="body">
-          <div class="stats">${stats}</div>
+          ${stats ? `<div class="stats">${stats}</div>` : `<div class="cap">Sign in with Steam to see how long you’ve played. The game’s store page has its description, price and screenshots.</div>`}
           <div class="actions" style="margin-top:auto">${btn('Play', { variant: 'primary', icon: 'PlayIcon', act: 'play', arg: g.id })}${btn('Game page', { act: 'game', arg: g.id })}${ibtn('MoreHorizontalIcon', 'More', 'more', g.id)}</div>
         </div>
       </section>` : '';

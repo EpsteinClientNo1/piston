@@ -29,21 +29,28 @@ const server = createServer((req, res) => {
 const base = `http://localhost:${server.address().port}`;
 
 const read = n => JSON.parse(readFileSync(join(fx, n), 'utf8'));
-const apps = {}; for (const id of [1145360, 1245620, 413150]) apps[id] = read(`app_${id}.json`)[id].data;
-const featured = read('featuredcategories.json'), news = read('news.json');
+/* Rust's parsed shapes: the app list page as store_search returns it, and the reviews fixture the Rust tests keep in step with the parser */
+const catalogue = read('app_list_page.json').response.apps.map(a => ({ appid: a.appid, name: a.name }));
+const reviews = read('reviews_413150.json'), news = read('news.json'), players = read('players_413150.raw.json').response.player_count;
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
-await ctx.addInitScript(({ apps, featured, news }) => {
-  window.__calls = [];
+await ctx.addInitScript(({ catalogue, reviews, news, players }) => {
+  window.__calls = []; window.__catalogue = 'ready';
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
     transformCallback: () => 1,
     invoke: async (cmd, a) => {
       window.__calls.push([cmd, a]);
-      if (cmd === 'steam_app_details') { if (apps[a.appid]) return apps[a.appid]; throw 'steam returned no data'; }
-      if (cmd === 'steam_featured') return featured;
       if (cmd === 'steam_news') return news;
+      if (cmd === 'store_names') return {};
+      if (cmd === 'store_search') {
+        if (window.__catalogue !== 'ready') return { status: window.__catalogue, results: [], known: 0 };
+        const q = a.query.toLowerCase();
+        return { status: 'ready', known: catalogue.length, results: catalogue.filter(x => x.name.toLowerCase().includes(q)).slice(0, a.limit) };
+      }
+      if (cmd === 'store_reviews') { if (a.appid !== 1091500) return reviews; throw 'steam answered 429 Too Many Requests'; }
+      if (cmd === 'store_players') { if (a.appid !== 1091500) return players; throw 'steam returned no data'; }
       if (cmd === 'plugin:opener|open_url') return null;
       /* test-only account data; the real values come from Steam through Rust */
       if (cmd === 'steam_session') return null;
@@ -57,7 +64,7 @@ await ctx.addInitScript(({ apps, featured, news }) => {
       throw 'unknown command ' + cmd;
     },
   };
-}, { apps, featured, news });
+}, { catalogue, reviews, news, players });
 await ctx.route(/steamstatic\.com/, r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="430"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b2a52"/><stop offset="1" stop-color="#14414a"/></linearGradient></defs><rect width="920" height="430" fill="url(#g)"/></svg>' }));
 
 const page = await ctx.newPage();
@@ -86,21 +93,46 @@ check('news tab lists posts', (await page.locator('.post').count()) > 0);
 await page.screenshot({ path: `${out}/3-news.png` });
 
 await page.locator('[data-act=nav][data-arg=store]').first().click(); await settle();
-check('store shows live featured promo', await page.locator('.promo').count() === 1);
+const stage = () => page.locator('.stage').innerText();
+check('store home shows the Steam store card and search', await page.locator('.promo').count() === 1 && await page.locator('#sq').count() === 1);
+check('store home has no prices, discounts or invented rows', !/\$\d|-\d+%|Top sellers right now|Special offer ·/.test(await stage()));
+check('browse rows open Steam pages, not fake lists', await page.locator('.promo .deal-row').count() === 6);
+check('store home lists the library games with real names', /Hades/.test(await page.locator('.deals').innerText()) && (await page.locator('.deals .tile').count()) >= 3);
 check('store is idle once loaded', (await idleMutations()) === 0);
 await page.screenshot({ path: `${out}/4-store.png` });
-await page.locator('.deals .tile').first().click(); await settle();
-check('store page for an unreachable app offers a retry', /Couldn’t load this game|Loading/.test(await page.locator('.stage').innerText()));
+
+/* search keeps focus while results arrive, ranks the library first, and always offers Steam's own search */
+await page.locator('#sq').click(); await page.keyboard.type('hades', { delay: 30 }); await page.waitForTimeout(500);
+check('search input keeps focus while results arrive', await page.evaluate(() => document.activeElement && document.activeElement.id === 'sq'));
+const rows = await page.locator('#sresults .srow').allInnerTexts();
+check('search finds catalogue games', rows.some(r => /Hades II/.test(r)) && rows.some(r => /^Hades\b[\s\S]*In your library/.test(r)));
+check('search offers Steam’s own search', /Search all of Steam for “hades”/.test(await page.locator('#sresults').innerText()));
+await page.screenshot({ path: `${out}/4b-store-search.png` });
+await page.evaluate(() => { window.__catalogue = 'needs_key'; });
+await page.locator('#sq').fill(''); await page.keyboard.type('zork', { delay: 30 }); await page.waitForTimeout(500);
+check('without a key the search says so and still offers Steam', /Web API key/.test(await page.locator('#sresults').innerText()) && /Search all of Steam/.test(await page.locator('#sresults').innerText()));
+await page.screenshot({ path: `${out}/4c-store-needs-key.png` });
+await page.evaluate(() => { window.__catalogue = 'ready'; });
+await page.locator('#sq').fill(''); await page.keyboard.type('Cyberpunk', { delay: 30 }); await page.waitForTimeout(500);
+await page.locator('#sresults .srow', { hasText: 'Cyberpunk 2077' }).click(); await settle();
+check('a result opens the store page for an unreviewed-in-fixtures app', /Cyberpunk 2077/.test(await page.locator('.stage h1').innerText()));
+check('a failed reviews call shows a retry, not a blank', /Couldn’t load reviews/.test(await stage()));
+check('every store page has Open on Steam', await page.locator('.stage [data-act=open][data-arg="https://store.steampowered.com/app/1091500"]').count() >= 2);
+await page.screenshot({ path: `${out}/4d-store-game-no-reviews.png` });
 await page.locator('[data-act=back]').first().click(); await settle();
 check('back returns to the store home', await page.locator('.promo').count() === 1);
 await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
 await page.locator('.hero [data-act=game]').click(); await settle();
 await page.locator('.gband [data-act=sapp]').click(); await settle();
-check('store game page renders details', /About this game/.test(await page.locator('.stage').innerText()) && await page.locator('.mthumb').count() > 1);
-check('requirements parsed into rows', await page.locator('.reqs li').count() >= 4);
+check('store page shows documented data: review score, helpful reviews, players, news', /Overwhelmingly Positive/.test(await stage()) && /98%/.test(await stage()) && (await page.locator('.rev').count()) === 3 && /15,234/.test(await stage()) && (await page.locator('.stage .post').count()) > 0);
+check('store page claims nothing it has no data for (no price, requirements, description)', !/\$\d|About this game|Buy /.test(await stage()) && await page.locator('.reqs, .about, .price').count() === 0 && /Everything else is on Steam/.test(await stage()));
+check('review authors are not shown', !/76561198/.test(await page.content()));
+await page.locator('.stage [data-act=open][data-arg="https://store.steampowered.com/app/1145360"]').first().click(); await settle();
+check('Open on Steam hands the store page to the browser', await page.evaluate(() => window.__calls.some(c => c[0] === 'plugin:opener|open_url' && /store\.steampowered\.com\/app\/1145360$/.test(c[1].url))));
 await page.screenshot({ path: `${out}/5-storegame.png` });
 await page.locator('.stage').evaluate(e => e.scrollTo(0, 900)); await page.waitForTimeout(200);
 await page.screenshot({ path: `${out}/5b-storegame-lower.png` });
+check('the removed undocumented store commands are never called', !(await page.evaluate(() => window.__calls.some(c => /steam_app_details|steam_featured/.test(c[0])))));
 
 await page.locator('[data-act=nav][data-arg=downloads]').first().click(); await settle();
 check('downloads shows the empty state', /Nothing downloading/.test(await page.locator('.stage').innerText()));

@@ -1,5 +1,5 @@
 /* View state and history. The shell re-renders after every change; state itself stays plain data. */
-export const S = { view: 'library', set: 'all', game: null, gtab: 'overview', app: null, q: '', spec: false, storeSec: null, shown: 60 };
+export const S = { view: 'library', set: 'all', game: null, gtab: 'overview', app: null, q: '', sq: '', spec: false, storeSec: null, shown: 60 };
 
 const hist = [], fwd = [];
 const snap = () => ({ view: S.view, set: S.set, game: S.game, gtab: S.gtab, app: S.app });

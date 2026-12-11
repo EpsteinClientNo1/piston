@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "app": "tauri dev",
-    "app:build": "tauri build"
+    "app:build": "tauri build",
+    "check:endpoints": "node scripts/check-endpoints.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0",
