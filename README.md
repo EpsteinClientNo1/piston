@@ -4,14 +4,24 @@ A streamlined desktop client for Steam, built with [Tauri 2](https://tauri.app) 
 
 ## Run it
 
+**Use the desktop app for anything that needs an account.** Signing in with Steam opens Steam's login page in its own window and reads the session in Rust, which a browser tab cannot do. `npm run dev` is only a quick look at the layout with live public Steam data; in it the account menu says "Sign-in needs the desktop app".
+
+**One command, per system.** Each script installs what is missing, runs `npm install` and starts the desktop app. The first build compiles Tauri and takes several minutes.
+
+| System | Command | What it installs |
+| --- | --- | --- |
+| Windows 10/11 | `npm run setup:win` | Node.js, the C++ Build Tools and Rust through winget. WebView2 is already part of Windows. If it installs something it asks you to open a new terminal and run the same command again. |
+| macOS | `npm run setup:unix` | The Xcode command line tools if missing, and Rust through rustup. |
+| Linux (apt, dnf, pacman) | `npm run setup:unix` | The WebKitGTK, GTK, OpenSSL, librsvg and D-Bus development packages (asks for sudo), and Rust through rustup. |
+
+Node.js 20.19 or newer must already be installed on macOS and Linux (the script checks and stops with a message if not). The Linux path is exercised by CI; the Windows and macOS scripts are not tested on real machines yet, so if one trips, the manual route is the [Tauri prerequisites](https://tauri.app/start/prerequisites/) followed by the commands below.
+
 ```sh
 npm install
 npm run app        # desktop window with hot reload (needs Rust and the Tauri prerequisites)
 npm run app:build  # installers
 npm run dev        # the UI alone in a browser at http://localhost:1420, live Steam data through the Vite dev server
 ```
-
-Linux needs `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libssl-dev` and `librsvg2-dev`, plus a C compiler (the credential store builds libdbus). See the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for other systems.
 
 In the browser, `npm run dev` skips Rust: the keyless Web API calls (news, reviews, player counts) go through a Vite proxy (`vite.config.js`), catalogue search is unavailable, links open in new tabs and `steam://` links need a protocol handler. Use `npm run app` for the real thing.
 
@@ -26,15 +36,17 @@ src/
     store/             the store data interface (source.js), the strict implementation, Steam page links, starter names
     steam.js           thin names the library and downloads views import, delegating to the store source
     library.js         local library list, favourites, recents (localStorage)
-    downloads.js       download queue model (empty until a Steam bridge exists)
+    bridge.js          what the local Steam client has on disk (installed apps, states, progress) and steam:// hand-offs
+    downloads.js       the download queue, derived from the bridge
     model.js           the small "game" shape the views draw
   views/               library, library game page, store, store game page, downloads
-  ui/                  HTML builders (kit.js), icons, news post
+  ui/                  HTML builders (kit.js), install badges and buttons (install.js), icons, news post
   styles/              tokens.css (design tokens), app.css
   vendor/enigma/       Enigma Quiet UI bundle from the prototype (window.EnigmaDS)
 src-tauri/
   src/steam.rs         HTTP client, disk cache and the news command
   src/store.rs         store commands: catalogue search, names, reviews, player count (store_core.rs is the pure, tested part)
+  src/bridge/          the local Steam bridge: VDF/ACF parsers, Steam locator, manifest watcher, steam:// launcher
   capabilities/        which links the window may open (steam://, store, community, help)
 tests/smoke.mjs        browser smoke test with the IPC replaced by recorded Steam payloads
 ```
@@ -45,7 +57,9 @@ tests/smoke.mjs        browser smoke test with the IPC replaced by recorded Stea
 - Without a sign-in the library is a local list that starts from twelve public games, and no playtime, achievements earned, cloud saves or install state is shown, because none of it is known.
 - With a Steam web sign-in (account button, top right) the library is the person's real owned games, with Steam's own playtime and last-played times. See [Sign-in](#sign-in).
 - Play, install and community links hand off to Steam (`steam://rungameid/<id>`) or the web. Piston has no accounts, purchases, wallet or downloads of its own.
-- Downloads is built to the prototype layout and shows an empty state. `data/downloads.js` is where Steam's local download state (`steamapps/appmanifest_*.acf`) would plug in.
+- The Steam bridge (`src-tauri/src/bridge`) is read only. It finds Steam (Windows registry and default folders, macOS and Linux default folders including Flatpak and Snap), reads `libraryfolders.vdf` and every `appmanifest_*.acf`, and polls those files for changes (every second while something downloads, every three seconds otherwise). That feeds the installed marks on tiles, the Installed set, the details on game pages and the Downloads page. It also looks at the process list to see whether Steam is running.
+- It never writes, patches or injects into anything of Steam's or a game's, and uses no private protocol. Installing and uninstalling open `steam://install/<id>` and `steam://uninstall/<id>`, so Steam shows its own dialogs. Pause, resume and reorder stay in Steam.
+- Steam does not document the manifest format. The `StateFlags` bit meanings follow the community-documented `EAppState` values and are covered by fixtures in `src-tauri/src/bridge/fixtures`, not by a contract with Valve.
 - The prototype's friends chat and "What's new" feed used invented people and posts, so they are not ported. The per-game "What's new" tab uses Steam's real news feed.
 - The "Asset specs" button on a store page toggles the Steamworks size labels from the prototype.
 
@@ -85,7 +99,17 @@ Piston never sees a password. "Sign in with Steam" opens Steam's own login page 
 ## Checks
 
 ```sh
-npm run build && node tests/smoke.mjs   # needs Playwright and Chromium on the machine
-cargo test --manifest-path src-tauri/Cargo.toml
-npm run check:endpoints                  # no undocumented store endpoint in shipped code
+npm run check      # everything below, in CI's order
+npm run lint       # ESLint on the web UI (errors fail, unused variables only warn)
+npm run build
+npm run test:smoke # browser smoke test; run `npx playwright install chromium` once first
+npm run lint:rust  # cargo clippy, warnings are errors
+npm run test:rust
+npm run check:endpoints  # no undocumented store endpoint in shipped code
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the same steps on Linux, Windows and macOS for every push to `main` and every pull request. Rust code is not auto-formatted yet; do not run `cargo fmt` on files you are not otherwise changing.
+
+## Contributing and licence
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). No licence has been chosen for Piston yet, so until one is added the code is all rights reserved. The vendored UI bundle (`src/vendor/enigma`), the icons in `src-tauri/icons` and the fonts are awaiting a licence check before any public release.

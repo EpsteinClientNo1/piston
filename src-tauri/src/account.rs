@@ -8,7 +8,7 @@
 //! Secret Service). It is never written to a file, a log or an error message, and never sent to the UI. The UI only ever
 //! receives the public profile: Steam ID, display name and avatar URL.
 
-use std::{sync::Mutex, time::{Duration, Instant}};
+use std::{collections::BTreeSet, sync::Mutex, time::{Duration, Instant}};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -70,6 +70,14 @@ fn xml_tag(xml: &str, tag: &str) -> Option<String> {
     let raw = xml[start..end].trim();
     let raw = raw.strip_prefix("<![CDATA[").and_then(|r| r.strip_suffix("]]>")).unwrap_or(raw);
     Some(raw.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+fn diagnostics(seen: &BTreeSet<String>, read_failed: &Option<String>) -> String {
+    let names = if seen.is_empty() { "none".to_string() } else { seen.iter().cloned().collect::<Vec<_>>().join(", ") };
+    match read_failed {
+        Some(e) => format!("Cookie read failed: {e}. Cookie names seen: {names}."),
+        None => format!("Cookie names seen: {names}."),
+    }
 }
 
 fn steam_host(host: &str) -> bool {
@@ -137,25 +145,38 @@ pub async fn steam_sign_in(app: AppHandle, acct: State<'_, Account>, client: Sta
         .title("Sign in to Steam")
         .inner_size(520.0, 780.0)
         .center()
-        .on_navigation(|u| u.scheme() == "https" && u.host_str().is_some_and(steam_host))
+        .on_navigation(|u| u.as_str() == "about:blank" || (u.scheme() == "https" && u.host_str().is_some_and(steam_host)))
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("Couldn't open the sign-in window: {e}"))?;
 
     let sites: Vec<Url> = COOKIE_SITES.iter().filter_map(|s| s.parse().ok()).collect();
     let deadline = Instant::now() + SIGN_IN_TIMEOUT;
+    /* cookie NAMES only (never values), so a failure can say what Steam did set */
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut read_failed: Option<String> = None;
     let cookie = loop {
         tokio::time::sleep(Duration::from_millis(800)).await;
         if app.get_webview_window(LOGIN_LABEL).is_none() {
-            return Err("Sign-in was cancelled".into());
+            return Err(format!("The sign-in window was closed before Steam finished. {}", diagnostics(&seen, &read_failed)));
         }
         if Instant::now() > deadline {
             let _ = win.close();
-            return Err("Sign-in timed out".into());
+            return Err(format!("Sign-in timed out. {}", diagnostics(&seen, &read_failed)));
         }
-        let found = sites.iter().filter_map(|u| win.cookies_for_url(u.clone()).ok()).flatten()
-            .find(|c| c.name() == COOKIE_NAME && steamid_of(c.value()).is_some());
+        let mut found = None;
+        for u in &sites {
+            match win.cookies_for_url(u.clone()) {
+                Ok(cs) => for c in cs {
+                    seen.insert(c.name().to_string());
+                    if c.name() == COOKIE_NAME && steamid_of(c.value()).is_some() {
+                        found = Some(c.value().to_string());
+                    }
+                },
+                Err(e) => read_failed = Some(e.to_string()),
+            }
+        }
         if let Some(c) = found {
-            break c.value().to_string();
+            break c;
         }
     };
     let _ = win.close();

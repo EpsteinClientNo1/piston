@@ -4,13 +4,14 @@
  * data path (invoke -> normalise -> render) runs without a network or a Rust build. Steam image hosts are
  * answered with a generated gradient so the photo layouts are exercised.
  *
- *   npm run build && node tests/smoke.mjs [outDir]
+ *   npm run build && npm run test:smoke [-- outDir]
  *
- * Needs Playwright (`require('playwright')`) and Chromium on the machine; they are not project dependencies.
+ * Needs the Playwright browser once: `npx playwright install chromium` (the playwright package is a dev dependency).
  */
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,7 +19,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const fx = join(root, 'tests', 'fixtures');
-const out = process.argv[2] || '/tmp/piston-shots';
+const out = process.argv[2] || join(tmpdir(), 'piston-shots');
 mkdirSync(out, { recursive: true });
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff' };
@@ -33,13 +34,25 @@ const read = n => JSON.parse(readFileSync(join(fx, n), 'utf8'));
 const catalogue = read('app_list_page.json').response.apps.map(a => ({ appid: a.appid, name: a.name }));
 const reviews = read('reviews_413150.json'), news = read('news.json'), players = read('players_413150.raw.json').response.player_count;
 
+/* What the Rust bridge would report for a machine with Steam: two games installed, plus a runtime that is not a game. */
+const app = (appid, name, o = {}) => ({ appid, name, status: 'installed', phase: null, fullyInstalled: true, sizeOnDisk: 5e9, lastUpdated: Math.floor(Date.now() / 1000) - 3 * 86400, buildId: 1, targetBuildId: 1,
+  bytesToDownload: 0, bytesDownloaded: 0, bytesToStage: 0, bytesStaged: 0, fraction: null, autoUpdate: 'always', scheduledUpdate: 0, appRunning: false, filesPresent: true, isTool: false, library: 'D:\\SteamLibrary', libraryLabel: 'Games SSD', ...o });
+const bridgeState = {
+  installed: true, installPath: 'C:\\Program Files (x86)\\Steam', running: true,
+  libraries: [{ path: 'C:\\Program Files (x86)\\Steam', label: '', online: true, appCount: 0 }, { path: 'D:\\SteamLibrary', label: 'Games SSD', online: true, appCount: 2 }, { path: 'E:\\Unplugged', label: 'USB drive', online: false, appCount: 0 }],
+  apps: [app(1145360, 'Hades'), app(413150, 'Stardew Valley'), app(1493710, 'Proton Experimental', { isTool: true })], issues: [],
+};
+
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
-await ctx.addInitScript(({ catalogue, reviews, news, players }) => {
+await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => {
   window.__calls = []; window.__catalogue = 'ready';
+  window.__bridge = bridgeState;
+  const cbs = {}, listeners = {}; let cbn = 0;
+  window.__emit = (event, payload) => (listeners[event] || []).forEach(h => cbs[h]({ event, id: 1, payload }));
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
-    transformCallback: () => 1,
+    transformCallback: cb => { cbs[++cbn] = cb; return cbn; },
     invoke: async (cmd, a) => {
       window.__calls.push([cmd, a]);
       if (cmd === 'steam_news') return news;
@@ -52,6 +65,10 @@ await ctx.addInitScript(({ catalogue, reviews, news, players }) => {
       if (cmd === 'store_reviews') { if (a.appid !== 1091500) return reviews; throw 'steam answered 429 Too Many Requests'; }
       if (cmd === 'store_players') { if (a.appid !== 1091500) return players; throw 'steam returned no data'; }
       if (cmd === 'plugin:opener|open_url') return null;
+      if (cmd === 'plugin:event|listen') { (listeners[a.event] = listeners[a.event] || []).push(a.handler); return a.handler; }
+      if (cmd === 'plugin:event|unlisten') return null;
+      if (cmd === 'steam_bridge_status') { if (window.__bridgeFails) throw 'the bridge is not answering'; return window.__bridge; }
+      if (cmd === 'steam_bridge_open') return { steamInstalled: window.__bridge.installed, steamRunning: window.__bridge.running };
       /* test-only account data; the real values come from Steam through Rust */
       if (cmd === 'steam_session') return null;
       if (cmd === 'steam_sign_in') return { steamid: '76561198000000000', name: 'Test Player', avatar: 'https://avatars.steamstatic.com/test_full.jpg', persisted: true };
@@ -64,7 +81,7 @@ await ctx.addInitScript(({ catalogue, reviews, news, players }) => {
       throw 'unknown command ' + cmd;
     },
   };
-}, { catalogue, reviews, news, players });
+}, { catalogue, reviews, news, players, bridgeState });
 await ctx.route(/steamstatic\.com/, r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="430"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b2a52"/><stop offset="1" stop-color="#14414a"/></linearGradient></defs><rect width="920" height="430" fill="url(#g)"/></svg>' }));
 
 const page = await ctx.newPage();
@@ -187,7 +204,82 @@ check('signed-in menu shows the name and sign out', /Test Player/.test(await pag
 await page.locator('.pop').getByText('Sign out').click(); await settle();
 check('sign out returns the starter library', (await page.locator('.grid .tile').count()) === 12);
 
-await page.locator('[data-act=play]').first().click({ force: true }).catch(() => {});
+/* ---------- local Steam bridge ---------- */
+const calls = n => page.evaluate(n => window.__calls.filter(c => c[0] === n).map(c => c[1]), n);
+const push = (_unused, fn) => page.evaluate(([, fn]) => { const b = window.__bridge; const apply = new Function('b', 'app', fn); apply(b, (id) => b.apps.find(a => a.appid === id)); window.__emit('steam-bridge-changed', b); }, [null, fn]);
+await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
+check('an installed game is marked on its tile', await page.locator('.grid .tile:has-text("Hades") .inst-ok').count() === 1);
+check('a game that is not installed has no marker', await page.locator('.grid .tile:has-text("ELDEN RING") .inst').count() === 0);
+check('installed tile hover button plays', await page.locator('.grid .tile:has-text("Hades") .playfab').getAttribute('data-act') === 'play');
+check('uninstalled tile hover button installs', await page.locator('.grid .tile:has-text("ELDEN RING") .playfab').getAttribute('data-act') === 'install');
+check('library sidebar counts installed games, not runtimes', /Installed\s*2/.test((await page.locator('#side').innerText()).replace(/\n/g, ' ')));
+await page.locator('#side').getByText('Installed').click(); await settle();
+check('Installed set lists what is on this device', (await page.locator('.grid .tile').count()) === 2);
+await page.screenshot({ path: `${out}/12-installed.png` });
+await page.locator('[data-act=set][data-arg=all]').click(); await settle();
+await page.locator('.grid .tile:has-text("ELDEN RING") .playfab').click({ force: true }); await settle();
+check('install hands off to Steam with the app id', JSON.stringify(await calls('steam_bridge_open')).includes('"action":"install","appid":1245620'));
+await page.locator('.grid .tile:has-text("Hades") .playfab').click({ force: true }); await settle();
+check('play hands off to Steam', JSON.stringify(await calls('steam_bridge_open')).includes('"action":"play","appid":1145360'));
+await page.locator('.grid .tile:has-text("ELDEN RING")').click(); await settle();
+check('game page offers Install when Steam does not have it', await page.locator('.gband .eg-btn--primary:has-text("Install")').count() === 1);
+await page.locator('.gband [data-act=back]').click(); await settle();
+await page.locator('.grid .tile:has-text("Hades")').click(); await settle();
+check('game page offers Play and shows the install details', await page.locator('.gband .eg-btn--primary:has-text("Play")').count() === 1 && /On disk[\s\S]*5\.0 GB/.test(await page.locator('.stage').innerText()) && /Games SSD/.test(await page.locator('.stage').innerText()));
+await page.locator('.gband [data-act=more]').click(); await settle();
+check('installed game has an uninstall entry that goes through Steam', /Uninstall with Steam/.test(await page.locator('.pop').innerText()));
+await page.locator('.pop').getByText('Uninstall with Steam').click(); await settle();
+check('uninstall hands off to Steam', JSON.stringify(await calls('steam_bridge_open')).includes('"action":"uninstall","appid":1145360'));
+await page.locator('.gband [data-act=back]').click(); await settle();
+
+/* a download starts: Hades is being updated, Stardew has a paused update, Elden Ring is queued */
+await push(null, `const h = app(1145360); Object.assign(h, { status: 'working', phase: 'downloading', bytesToDownload: 10e9, bytesDownloaded: 2.5e9, bytesToStage: 10e9, fraction: 0.25 });
+  const s = app(413150); Object.assign(s, { status: 'paused', bytesToDownload: 800e6, bytesDownloaded: 400e6, fraction: 0.5 });
+  b.apps.push({ ...h, appid: 1245620, name: 'ELDEN RING', status: 'pending', phase: null, fullyInstalled: false, bytesToDownload: 50e9, bytesDownloaded: 0, fraction: 0 });`);
+await settle(); await page.waitForTimeout(300);
+check('header pill shows the active download', await page.locator('#dlpill').isVisible() && /Hades/.test(await page.locator('#dlpill').innerText()) && /25/.test(await page.locator('#dlpill .js-pct').innerText()));
+check('tile shows download percentage', /25%/.test(await page.locator('.grid .tile:has-text("Hades") .inst').innerText()));
+check('tile for a queued install says so', /Queued/.test(await page.locator('.grid .tile:has-text("ELDEN RING") .inst').innerText()));
+await page.locator('[data-act=nav][data-arg=downloads]').first().click(); await settle();
+const dtext = await page.locator('.stage').innerText();
+check('downloads shows the live download', /Hades/.test(await page.locator('.dl-now').innerText()) && /2\.5 GB of 10 GB · 25%/.test(dtext) && /Updating/.test(dtext));
+check('downloads lists the paused update and the queued install', /Stardew Valley[\s\S]*Paused/.test(dtext) && /ELDEN RING[\s\S]*Waiting for Steam/.test(dtext));
+check('downloads lists the libraries, including a disconnected one', /Games SSD/.test(await page.locator('#side').innerText()) && /Not connected/.test(await page.locator('#side').innerText()));
+await page.screenshot({ path: `${out}/13-downloading.png` });
+await page.locator('.dl-now').evaluate(e => (e.dataset.mark = 'same'));
+await push(null, `const h = app(1145360); h.bytesDownloaded = 5e9; h.fraction = 0.5;`);
+await page.waitForTimeout(300);
+check('progress moves the bar in place without redrawing', await page.locator('.dl-now').getAttribute('data-mark') === 'same' && /5\.0 GB of 10 GB · 50%/.test(await page.locator('.dl-now').innerText()) && /50/.test(await page.locator('#dlpill .js-pct').innerText()) && (await page.locator('.dl-now .js-bar').getAttribute('style')).includes('50%'));
+await push(null, `const h = app(1145360); Object.assign(h, { phase: 'staging', bytesDownloaded: 10e9, bytesStaged: 1e9, fraction: 0.1 });`);
+await settle();
+check('a new step redraws with its own label', /Staging files/.test(await page.locator('.dl-now').innerText()) && /1\.0 GB of 10 GB staged/.test(await page.locator('.dl-now').innerText()));
+await push(null, `b.running = false;`); await settle();
+check('a stopped Steam is called out on the downloads page', /Steam isn’t running/.test(await page.locator('.stage').innerText()) && await page.locator('[data-act=steammain]').count() === 1);
+await page.locator('[data-act=steammain]').click(); await settle();
+check('Start Steam opens steam://open/main through the bridge', JSON.stringify(await calls('steam_bridge_open')).includes('"action":"main"'));
+await push(null, `b.running = true; for (const a of b.apps.filter(a => a.appid !== 1493710 && a.appid !== 1145360 && a.appid !== 413150)) b.apps.splice(b.apps.indexOf(a), 1); Object.assign(app(1145360), { status: 'installed', phase: null, bytesToDownload: 0, bytesDownloaded: 0, bytesToStage: 0, bytesStaged: 0, fraction: null }); Object.assign(app(413150), { status: 'installed', bytesToDownload: 0, bytesDownloaded: 0, fraction: null });`);
+await settle();
+check('a finished download clears the pill and lists the game as recently updated', !(await page.locator('#dlpill').isVisible()) && /Recently installed or updated[\s\S]*Hades/.test(await page.locator('.stage').innerText()));
+await page.screenshot({ path: `${out}/14-recent.png` });
+
+/* Steam missing, and a bridge that does not answer, are calm states */
+await push(null, `b.installed = false; b.installPath = ''; b.apps.length = 0; b.libraries.length = 0;`); await settle();
+check('no Steam: downloads explains and offers Steam', /Steam isn’t installed on this device/.test(await page.locator('.stage').innerText()) && await page.locator('.stage [data-act=open]').count() === 1);
+await page.screenshot({ path: `${out}/15-no-steam.png` });
+await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
+check('no Steam: tiles fall back to plain Play', await page.locator('.grid .tile .playfab[data-act=play]').count() === 12 && await page.locator('.inst').count() === 0);
+check('no Steam: no Installed set is offered', !/Installed/.test(await page.locator('#side').innerText()));
+
+await page.locator('.tile .playfab').first().click({ force: true }).catch(() => {});
 check('no page errors', errors.length === 0); if (errors.length) console.log(errors);
+/* plain browser (no Tauri): sign-in must say it needs the desktop app instead of failing quietly */
+{ const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx2.route(/steamstatic\.com/, r => r.fulfill({ status: 204 }));
+  const p2 = await ctx2.newPage(); await p2.goto(base); await p2.waitForTimeout(500);
+  await p2.locator('[data-act=account]').click(); await p2.waitForTimeout(300);
+  const menu = await p2.locator('.pop').innerText();
+  check('browser mode explains sign-in needs the desktop app', /needs the desktop app/i.test(menu) && !(await p2.getByRole('menuitem', { name: 'Sign in with Steam' }).count()));
+  check('browser mode library caption points to npm run app', /npm run app/.test(await p2.locator('.stage').innerText()));
+  await p2.screenshot({ path: `${out}/12-browser-signin.png` }); await ctx2.close(); }
 await browser.close(); server.close();
 process.exit(fails.length ? 1 : 0);
