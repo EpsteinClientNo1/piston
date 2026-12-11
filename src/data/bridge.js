@@ -28,7 +28,7 @@ const num = v => (Number.isFinite(+v) ? +v : 0);
 const cleanApp = a => ({
   id: num(a.appid), name: String(a.name || 'App ' + a.appid), status: String(a.status), phase: a.phase || null,
   fullyInstalled: !!a.fullyInstalled, size: num(a.sizeOnDisk), updated: num(a.lastUpdated),
-  build: num(a.buildId), targetBuild: num(a.targetBuildId),
+  build: num(a.buildId), lastOwner: /^\d{17}$/.test(String(a.lastOwner)) ? String(a.lastOwner) : '', targetBuild: num(a.targetBuildId),
   toDownload: num(a.bytesToDownload), downloaded: num(a.bytesDownloaded), toStage: num(a.bytesToStage), staged: num(a.bytesStaged),
   fraction: a.fraction == null ? null : num(a.fraction), autoUpdate: String(a.autoUpdate), scheduled: num(a.scheduledUpdate),
   running: !!a.appRunning, filesPresent: a.filesPresent !== false, tool: !!a.isTool, library: String(a.library || ''), libraryLabel: String(a.libraryLabel || ''),
@@ -36,7 +36,7 @@ const cleanApp = a => ({
 
 const shapeOf = () => JSON.stringify([
   bridge.phase, bridge.installed, bridge.running, bridge.libraries.map(l => [l.path, l.online, l.count]), bridge.issues,
-  bridge.apps.map(a => [a.id, a.name, a.status, a.phase, a.fullyInstalled, a.filesPresent, a.size, a.updated, a.build, a.targetBuild, a.autoUpdate]),
+  bridge.apps.map(a => [a.id, a.name, a.status, a.phase, a.fullyInstalled, a.filesPresent, a.size, a.updated, a.build, a.lastOwner, a.targetBuild, a.autoUpdate]),
 ]);
 
 /* download speed, measured from how fast the manifest's byte counters actually move (no guessing) */

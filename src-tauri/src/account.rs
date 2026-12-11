@@ -253,6 +253,21 @@ pub async fn steam_owned_games(acct: State<'_, Account>, client: State<'_, Steam
     webapi::owned_games(&client, webapi::BASE, &key, &id).await
 }
 
+/// Display names for other people's SteamIDs (the owners of games borrowed through Family Sharing), from the documented
+/// `GetPlayerSummaries`. Only well-formed SteamID64s are sent, at most 100 of them.
+#[tauri::command]
+pub async fn steam_player_names(acct: State<'_, Account>, client: State<'_, SteamClient>, ids: Vec<String>) -> Result<Vec<Value>, ApiError> {
+    let key = acct.key().ok_or_else(|| ApiError::new("no_key", "Add your Steam Web API key to look up names."))?;
+    let mut ids: Vec<String> = ids.into_iter().filter(|i| webapi::valid_steamid(i)).collect();
+    ids.sort();
+    ids.dedup();
+    ids.truncate(100);
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    webapi::player_names(&client, webapi::BASE, &key, &ids).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

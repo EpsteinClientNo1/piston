@@ -3,15 +3,16 @@ import { esc, dateLabel, inTauri } from '../lib/util.js';
 import { ic, btn, ibtn, row, art, mini, stat, tabs } from '../ui/kit.js';
 import { favs } from '../data/library.js';
 import { ids, recentIds, isOwned } from '../data/source.js';
-import { acct, loadOwned, hours, needsKey, ownedEntry } from '../data/account.js';
+import { acct, loadOwned, hours, needsKey, ownedEntry, signedIn } from '../data/account.js';
 import { loadAch } from '../data/achievements.js';
 import { loadApps, loadApp, loadNews } from '../data/steam.js';
 import { gm } from '../data/model.js';
 import { gamePage } from './library-game.js';
 import { tileBadge, tileFab, mainButton } from '../ui/install.js';
-import { hasSteam, installedGames } from '../data/bridge.js';
+import { hasSteam, installedGames, installedApp } from '../data/bridge.js';
+import { sharedIds, sharedGames, ownerName, ownerOf, loadOwnerNames } from '../data/family.js';
 
-const SETNAMES = { all: 'All games', fav: 'Favourites', installed: 'Installed' };
+const SETNAMES = { all: 'All games', fav: 'Favourites', installed: 'Installed', family: 'Family' };
 /* Sort orders. Playtime ones need the person's Steam account; without it the library is a local list. */
 export const SORTS = {
   default: ['Recently played', 'Library order'],
@@ -29,8 +30,9 @@ const PAGE = 60;
 const installedIds = () => installedGames().map(a => a.id);
 
 function libList() {
-  const base = S.set === 'installed' ? installedIds() : S.set === 'fav' ? favs().filter(id => ids().includes(id)) : ids();
-  let l = base.map(gm);
+  const base = S.set === 'installed' ? installedIds() : S.set === 'family' ? sharedIds() : S.set === 'fav' ? favs().filter(id => ids().includes(id)) : ids();
+  /* a borrowed game is not in the account's list, so until the store lookup answers its name comes from Steam's own manifest */
+  let l = base.map(id => { const g = gm(id), a = S.set === 'family' && (!g.sd || /^App \d+$/.test(g.title)) ? installedApp(id) : null; return a ? { ...g, title: a.name } : g; });
   if (S.q) l = l.filter(g => g.title.toLowerCase().includes(S.q.toLowerCase()));
   if (isOwned()) {
     const m = g => (g.own ? g.own.minutes : 0);
@@ -67,7 +69,8 @@ function toolbar() {
 }
 
 /* Tile meta: Steam's own playtime when signed in. Nothing else about a game is documented data, so nothing else is shown. */
-const meta = g => g.own ? esc(hours(g.own.minutes) + (g.own.minutes ? ' played' : '')) : g.sd ? '' : '<span class="skeleton" style="width:60%;height:12px"></span>';
+const sharedBy = g => { const o = ownerOf(g.id); return o ? 'Shared by ' + (ownerName(o) || 'a family member') : ''; };
+const meta = g => S.set === 'family' && sharedBy(g) ? esc(sharedBy(g)) : g.own ? esc(hours(g.own.minutes) + (g.own.minutes ? ' played' : '')) : g.sd ? '' : '<span class="skeleton" style="width:60%;height:12px"></span>';
 
 export function tile(g) {
   return `<button class="tile" type="button" data-act="game" data-arg="${g.id}">
@@ -86,12 +89,19 @@ function ownedNotice() {
   return notice(['Couldn’t load your games', esc(f.message) + acts(btn('Try again', { variant: 'raised', act: 'retryowned' }))]);
 }
 
+/* Family Sharing has no documented API, so this page says what it can and cannot show and hands the rest to Steam */
+function familyNote() {
+  const n = sharedGames().length;
+  return `<div class="card empty-card" style="margin-bottom:16px"><div class="cap">${n ? `${n} installed ${n === 1 ? 'game belongs' : 'games belong'} to another account in your family, according to Steam’s own files on this device. ` : ''}Steam publishes no way for apps to list a family library, so Piston only shows what is installed here. Your full family library is in Steam.
+    <div class="actions" style="margin-top:12px">${btn('Open Steam', { variant: 'raised', act: 'steammain' })}</div></div></div>`;
+}
+
 const notice = text => `<div class="card empty-card"><div class="t3">${text[0]}</div><div class="cap">${text[1]}</div></div>`;
 
 export const library = {
   load() {
     const rec = recentIds()[0];
-    const inst = S.set === 'installed' ? loadApps(installedIds()) : null;
+    const inst = S.set === 'installed' ? loadApps(installedIds()) : S.set === 'family' ? [loadApps(sharedIds()), loadOwnerNames()] : null;
     if (isOwned()) return [loadOwned().catch(() => {}), rec && loadApp(rec), S.game && loadApp(S.game), S.game && loadNews(S.game), S.game && ownedEntry(S.game) && loadAch(S.game), inst];
     return [loadApps(ids()), S.game && loadNews(S.game), inst];
   },
@@ -102,6 +112,7 @@ export const library = {
     ${row('All games', { lead: ic('GameController03Icon'), right: `<span class="n">${total}</span>`, act: 'set', arg: 'all', on: on('all') })}
     ${row('Favourites', { lead: ic('FavouriteIcon'), right: `<span class="n">${nfav}</span>`, act: 'set', arg: 'fav', on: on('fav') })}
     ${hasSteam() ? row('Installed', { lead: ic('HardDriveIcon'), right: `<span class="n">${installedIds().length}</span>`, act: 'set', arg: 'installed', on: on('installed') }) : ''}
+    ${hasSteam() && signedIn() ? row('Family', { lead: ic('UserGroupIcon'), right: `<span class="n">${sharedIds().length}</span>`, act: 'set', arg: 'family', on: on('family') }) : ''}
     ${recentIds().length ? `<div class="sec">Recent</div>${recentIds().slice(0, 4).map(id => { const g = gm(id); return row(esc(g.title), { lead: mini(g), sub: g.own ? (g.own.last ? dateLabel(g.own.last) : '') : esc(g.dev), act: 'game', arg: id, on: S.game === id }); }).join('')}` : ''}`;
   },
   stage() {
@@ -112,22 +123,23 @@ export const library = {
     /* Playtime and last played come from the person's own Steam account; a starter-library game has no documented stats */
     const stats = g && g.own ? `${stat('Playtime', esc(hours(g.own.minutes)))}${stat('Last played', g.own.last ? dateLabel(g.own.last) : 'Never')}` : '';
     const kicker = rec[0] ? 'Continue playing' : 'From your library';
-    const hero = !S.q && g && g.sd ? `<section class="card hero" aria-label="${kicker}">
+    const hero = !S.q && S.set !== 'family' && g && g.sd ? `<section class="card hero" aria-label="${kicker}">
         ${art(g, '', 230, `<div style="position:relative"><div class="kicker">${kicker}</div><h1 class="t1" style="font-size:34px;margin-top:6px">${esc(g.title)}</h1></div>`)}
         <div class="body">
           ${stats ? `<div class="stats">${stats}</div>` : `<div class="cap">Sign in with Steam to see how long you’ve played. The game’s store page has its description, price and screenshots.</div>`}
           <div class="actions" style="margin-top:auto">${mainButton(g.id)}${btn('Game page', { act: 'game', arg: g.id })}${ibtn('MoreHorizontalIcon', 'More', 'more', g.id)}</div>
         </div>
       </section>` : '';
-    const shelf = !S.q && rec.length > 1 ? `<div class="head"><h2 class="t2">Recent</h2></div><div class="shelf">${rec.slice(0, 8).map(tile).join('')}</div>` : '';
+    const shelf = !S.q && S.set !== 'family' && rec.length > 1 ? `<div class="head"><h2 class="t2">Recent</h2></div><div class="shelf">${rec.slice(0, 8).map(tile).join('')}</div>` : '';
     const shown = l.slice(0, S.shown || PAGE);
     return `<div class="page">
       ${hero}${shelf}
       <div class="head" style="${hero || shelf ? '' : 'margin-top:0'}"><h2 class="t2">${S.q ? `Results for “${esc(S.q)}”` : SETNAMES[S.set]}</h2>${isOwned() && S.pf !== 'all' ? `<span class="cap">${l.length.toLocaleString('en-US')} of ${ids().length.toLocaleString('en-US')}</span>` : ''}</div>
       ${isOwned() && !S.q && S.set === 'all' && S.pf === 'all' ? `<p class="cap" style="margin:-6px 0 12px">${summary()}</p>` : ''}
-      ${ids().length > 1 ? toolbar() : ''}
+      ${S.set === 'family' ? familyNote() : ''}
+      ${ids().length > 1 && S.set !== 'family' ? toolbar() : ''}
       ${isOwned() || S.q || S.set !== 'all' ? '' : `<p class="cap" style="margin:-6px 0 14px">A starter library of public Steam games. ${inTauri() ? 'Sign in with Steam from the account button to see your own.' : 'Signing in needs the desktop app: run npm run app.'}</p>`}
-      ${l.length ? `<div class="grid">${shown.map(tile).join('')}</div>${l.length > shown.length ? `<div class="actions" style="justify-content:center;margin-top:24px">${btn(`Show more · ${l.length - shown.length} left`, { variant: 'raised', act: 'showmore' })}</div>` : ''}` : notice(['Nothing here', S.q ? 'No games match this search.' : isOwned() && S.pf !== 'all' ? 'No games match this filter. Pick “All” to see everything you own.' : S.set === 'fav' ? 'Favourite a game from its page and it will show up here.' : S.set === 'installed' ? 'Steam has no installed games on this device yet.' : 'No games yet.'])}
+      ${l.length ? `<div class="grid">${shown.map(tile).join('')}</div>${l.length > shown.length ? `<div class="actions" style="justify-content:center;margin-top:24px">${btn(`Show more · ${l.length - shown.length} left`, { variant: 'raised', act: 'showmore' })}</div>` : ''}` : notice(['Nothing here', S.q ? 'No games match this search.' : isOwned() && S.pf !== 'all' ? 'No games match this filter. Pick “All” to see everything you own.' : S.set === 'fav' ? 'Favourite a game from its page and it will show up here.' : S.set === 'installed' ? 'Steam has no installed games on this device yet.' : S.set === 'family' ? 'None of the installed games on this device name another Steam account as their owner. Steam keeps your full family library in its own app.' : 'No games yet.'])}
     </div>`;
   },
 };
