@@ -19,7 +19,8 @@
         "minWidth": 720,
         "minHeight": 520,
         "center": true,
-        "backgroundColor": "#181818"
+        "backgroundColor": "#181818",
+        "theme": "Dark"
       }
     ],
     "security": {
@@ -29,6 +30,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "category": "Game",
+    "shortDescription": "A streamlined desktop client for Steam",
+    "longDescription": "Piston shows your Steam library, store links, news and downloads, and hands every action (play, install, uninstall) to the real Steam client. It needs Steam installed.",
+    "linux": { "deb": { "depends": ["libssl3 | libssl3t64", "libdbus-1-3"], "recommends": ["gnome-keyring | kwalletmanager", "xdg-utils"] } },
+    "macOS": { "minimumSystemVersion": "11.0", "signingIdentity": "-" }
   }
 }

@@ -12,7 +12,7 @@ import { iconUrl } from './art.js';
 
 export const acct = { status: 'unknown', profile: null, owned: null, ownedFailed: null };
 
-const clean = p => p && { steamid: String(p.steamid), name: String(p.name || 'Steam user'), avatar: safeUrl(p.avatar), persisted: !!p.persisted, hasKey: !!p.hasKey };
+const clean = p => p && { steamid: String(p.steamid), name: String(p.name || 'Steam user'), avatar: safeUrl(p.avatar), persisted: !!p.persisted, hasKey: !!p.hasKey, store: String(p.store || 'your system’s credential store') };
 
 /* Rust errors arrive as { code, message }; anything else is shown as plain text */
 export const fail = e => (e && typeof e === 'object' && e.message ? { code: String(e.code || 'error'), message: String(e.message) } : { code: 'error', message: String(e || 'Something went wrong') });

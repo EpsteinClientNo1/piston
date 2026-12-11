@@ -7,7 +7,26 @@ mod store;
 mod store_core;
 mod webapi;
 
+/// Linux only. WebKitGTK 2.42+ can show a blank window, or exit with a Wayland protocol error, on the proprietary NVIDIA
+/// driver; turning off its DMA-BUF renderer is the known workaround (tauri-apps/tauri#9394). Applied only when that
+/// driver is loaded and the person has not set the variable themselves, so everyone else keeps the faster path.
+fn webview_env(nvidia_driver_loaded: bool, already_set: bool) -> Option<(&'static str, &'static str)> {
+    (nvidia_driver_loaded && !already_set).then_some(("WEBKIT_DISABLE_DMABUF_RENDERER", "1"))
+}
+
+#[cfg(target_os = "linux")]
+fn linux_webview_workarounds() {
+    let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
+    if let Some((k, v)) = webview_env(nvidia, std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some()) {
+        /* before any thread or window exists, so nothing else can be reading the environment */
+        std::env::set_var(k, v);
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    linux_webview_workarounds();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(steam::SteamClient::new())
@@ -39,4 +58,16 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Piston");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::webview_env;
+
+    #[test]
+    fn dmabuf_is_turned_off_only_on_the_nvidia_driver_and_only_if_unset() {
+        assert_eq!(webview_env(true, false), Some(("WEBKIT_DISABLE_DMABUF_RENDERER", "1")));
+        assert_eq!(webview_env(true, true), None, "the person's own setting wins");
+        assert_eq!(webview_env(false, false), None, "Mesa and others keep the default");
+    }
 }

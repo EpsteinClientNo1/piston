@@ -133,7 +133,7 @@ pub async fn steam_bridge_open(app: AppHandle, bridge: State<'_, Bridge>, action
     app.opener().open_url(&url, None::<&str>).map_err(|e| {
         let why = e.to_string();
         let why: String = why.chars().take(140).collect();
-        if st.installed { format!("Steam didn't take the request. {why}") } else { format!("Steam doesn't seem to be installed on this device. {why}") }
+        format!("Steam didn't take the request. {} ({why})", launch::open_failure_hint(locate::Os::current(), st.installed))
     })?;
     Ok(Handoff { steam_installed: st.installed, steam_running: st.running })
 }

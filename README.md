@@ -103,6 +103,37 @@ Two steps, both on documented Steam interfaces. Piston never sees a password.
 - **Sign out** removes the SteamID and the key from memory and the credential store. "Remove your key" in the account menu removes only the key.
 - **Removed:** the earlier cookie-based sign-in (reading `steamLoginSecure`, the undocumented web token). Its old credential-store entry is deleted on first start.
 
+## macOS and Linux
+
+One code base; these are the places the systems differ. None of it has run on a real Mac yet, and the Linux parts were run only in CI and a headless container. The list of what still needs a person at a machine is at the end of this section.
+
+| | macOS (11 Big Sur or newer) | Linux (WebKitGTK 2.40+, so Ubuntu 22.04, Debian 12, Fedora 38 or newer) |
+| --- | --- | --- |
+| Steam found at | `~/Library/Application Support/Steam` | `$XDG_DATA_HOME/Steam`, `~/.steam/steam`, `~/.local/share/Steam`, `~/.steam/root`, Flatpak `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`, Snap `~/snap/steam/common/.local/share/Steam` |
+| Steam running | process `steam_osx` | process `steam` |
+| `steam://` links | opened with the system opener; Steam registers itself as the handler | `xdg-open`; Steam registers itself as the handler (needs `xdg-utils`) |
+| Account storage | Keychain | Secret Service (GNOME Keyring or KWallet; the deb recommends one). With none running, sign-in lasts until Piston closes and says so |
+| Window | native title bar, dark | native (GTK) title bar, dark |
+| Installers | `.dmg` and a zipped `.app`, arm64 and x64 | `.deb`, `.rpm`, `.AppImage` |
+
+**Several installs, or one in an odd place.** The first folder that holds a `steamapps` folder wins, in the order above. Set `PISTON_STEAM_DIR` to a Steam folder to try that one first on any system, for example `PISTON_STEAM_DIR="$HOME/games/steam" npm run app`. If native and Flatpak Steam are both installed, the native one is used unless you set it.
+
+**Blank window on Linux with an NVIDIA driver.** WebKitGTK 2.42+ can render nothing with the proprietary driver. Piston turns off WebKit's DMA-BUF renderer when `/proc/driver/nvidia` exists and `WEBKIT_DISABLE_DMABUF_RENDERER` is not already set; set that variable to `0` to opt out.
+
+### Installers (unsigned)
+
+`.github/workflows/bundle.yml` runs `tauri build` on Ubuntu 22.04 and on macOS (arm64, plus an x64 cross-build) and keeps the installers as workflow artifacts (Actions tab, the run, "Artifacts": `piston-linux-x64-unsigned`, `piston-macos-arm64-unsigned`, `piston-macos-x64-unsigned`, each with `SHA256SUMS.txt`). It runs for changes under `src`, `src-tauri` and the build files, on `main`, on `v*` tags and on demand. No secrets are used.
+
+Locally: `npm run app:build` builds what the current system can (`-- --bundles deb,rpm,appimage` or `-- --bundles app,dmg` to choose).
+
+**Unsigned builds.** The macOS app is signed ad hoc (`signingIdentity: "-"`), which makes it run on Apple silicon but is not a Developer ID signature and is not notarized. macOS quarantines a downloaded copy, so the first start needs a right-click, Open (or System Settings, Privacy & Security, Open Anyway). A browser-downloaded file can also be cleared from the terminal: `xattr -dr com.apple.quarantine /Applications/Piston.app`. Because ad hoc signatures change with every build, the Keychain may ask again for permission to use Piston's saved entries after an update. Developer ID signing, notarization and signed updates are milestone 7 and need an Apple Developer account. On Linux nothing is signed; check the file against `SHA256SUMS.txt`. An AppImage needs FUSE 2 (`libfuse2`) or `--appimage-extract-and-run`.
+
+### Not verified on a real machine
+
+- macOS: the Steam folder and `steam_osx` process name, that `open steam://...` reaches Steam, Keychain read and write after sign-in, how the dark title bar and the header blur look, that the `.dmg` and the ad hoc signed `.app` start on Apple silicon and Intel.
+- Linux: the Flatpak and Snap folders and process names, `xdg-open` reaching Steam from the deb, from the AppImage and from `npm run app`, a Secret Service round trip on GNOME and KDE, the header blur and dark title bar under GNOME and KDE on Wayland and X11, the NVIDIA workaround.
+- AppImage: whether the environment the AppImage sets is passed on to `xdg-open` and so to a Steam started by a `steam://` link. If Steam misbehaves when started from the AppImage, use the deb.
+
 ## Checks
 
 ```sh
