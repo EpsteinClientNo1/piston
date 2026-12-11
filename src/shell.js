@@ -118,6 +118,7 @@ async function handoff(action, id) {
     if (action === 'play') toast(r.steamRunning ? 'Handing ' + title + ' to Steam' : 'Starting Steam', r.steamRunning ? 'Steam launches the game' : 'Steam opens, then launches ' + title);
     else if (action === 'install') toast('Install handed to Steam', 'Steam shows its install dialog for ' + title + '.' + starting);
     else if (action === 'uninstall') toast('Steam will ask you to confirm', 'Nothing is removed until you confirm in Steam.' + starting);
+    else if (action === 'details') toast('Showing ' + title + ' in Steam', 'Steam opens its library page for the game.' + starting);
     else if (action === 'main') toast('Starting Steam', 'It will appear in a moment.');
   } catch (e) { toast('Couldn’t reach Steam', String((e && e.message) || e).slice(0, 160)); }
 }
