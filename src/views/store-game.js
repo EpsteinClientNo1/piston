@@ -1,10 +1,11 @@
 import { S } from '../state.js';
-import { esc, nf, safeUrl } from '../lib/util.js';
-import { ic, btn, ibtn, art, priceHtml, PLAT } from '../ui/kit.js';
-import { getApp, getFeatured, appFailed } from '../data/steam.js';
+import { esc, nf, safeUrl, dateLabel } from '../lib/util.js';
+import { ic, btn, bar } from '../ui/kit.js';
+import { store } from '../data/store/source.js';
+import { LINKS } from '../data/store/links.js';
 import { has } from '../data/library.js';
 import { gm } from '../data/model.js';
-import { dealCard } from './store.js';
+import { post } from '../ui/post.js';
 
 /* Rows for the optional Steamworks overlay (the "Asset specs" button), from the Steamworks documentation. */
 const SPEC = [
@@ -25,63 +26,72 @@ const SPEC = [
   ['Tags', '5 or more, top 20 shown', 'Required', 'Ordered by weight; players add their own tags over time.'],
 ];
 
-function slidesOf(s) {
-  const out = [];
-  if (s.movies) out.push({ k: 'trailer', src: s.trailerThumb || (s.shots[0] && s.shots[0].full) || s.header, thumb: s.trailerThumb || s.header });
-  s.shots.forEach(x => out.push({ k: 'shot', src: x.full, thumb: x.thumb || x.full }));
-  if (!s.shots.length && !s.movies && s.header) out.push({ k: 'shot', src: s.header, thumb: s.header });
-  return out;
+
+const note = (title, text, extra = '') => `<div class="empty-note"><div class="t3">${title}</div><div class="cap">${text}</div>${extra}</div>`;
+const retryBtn = `<div class="actions" style="margin-top:10px">${btn('Try again', { variant: 'raised', act: 'retry' })}</div>`;
+
+/* Reviews and players: Steam's documented review summary and current player count, plus a few of the most helpful reviews. */
+function reviewsCard(id) {
+  const rv = store.getReviews(id), players = store.getPlayers(id);
+  const head = chip => `<div class="rv-h"><h2 class="t2">User reviews</h2>${chip ? `<span class="chip">${esc(chip)}</span>` : ''}</div>`;
+  if (!rv) {
+    return `<section class="card pad" data-spec="User reviews · summary and recent versus all-time">${head('')}${store.reviewsFailed(id)
+      ? note('Couldn’t load reviews', 'Steam didn’t answer. Check the connection and try again.', retryBtn)
+      : `<div class="skeleton" style="height:56px"></div>`}</section>`;
+  }
+  const playing = players == null ? '' : `<div><div class="rvbig">${nf(players)}</div><div class="cap">playing now</div></div>`;
+  const items = rv.list.slice(0, 3).map(r => `<article class="rev">
+      <div class="rev-h">${ic(r.up ? 'CheckmarkCircle02Icon' : 'Cancel01Icon', 16)}<b>${r.up ? 'Recommended' : 'Not recommended'}</b><span class="cap">${r.hours ? nf(r.hours) + ' h on record · ' : ''}${r.created ? dateLabel(r.created) : ''}${r.early ? ' · Early Access' : ''}</span></div>
+      <p>${esc(r.text)}</p><div class="cap">${nf(r.helpful)} found this helpful</div></article>`).join('');
+  if (!rv.total) return `<section class="card pad">${head('')}<div class="rv-b">${playing}</div>${note('No reviews yet', 'Steam has no user reviews for this game.')}</section>`;
+  return `<section class="card pad" data-spec="User reviews · summary and recent versus all-time">${head(rv.label)}
+    <div class="rv-b"><div><div class="rvbig">${rv.pct == null ? '—' : rv.pct + '%'}</div><div class="cap">positive</div></div>
+      <div><div class="rvbig">${nf(rv.total)}</div><div class="cap">reviews on Steam</div></div>${playing}</div>
+    ${rv.pct == null ? '' : bar(rv.pct)}
+    ${items ? `<h3 class="t3" style="margin:18px 0 8px">Most helpful</h3><div class="revs">${items}</div>` : ''}
+    <div class="cap" style="margin-top:12px">Written by Steam users. Read them all on Steam’s page.</div></section>`;
 }
 
+function newsCard(g) {
+  const items = store.getNews(g.id);
+  const h = `<div class="head" style="margin:8px 0 10px"><h2 class="t2">Latest news</h2></div>`;
+  if (!items) return h + (store.newsFailed(g.id) ? `<div class="card empty-card"><div class="t3">Couldn’t load news</div><div class="cap">Steam didn’t answer.</div>${retryBtn}</div>` : `<div class="card empty-card"><div class="t3">Loading news…</div></div>`);
+  if (!items.length) return h + `<div class="card empty-card"><div class="t3">No news yet</div><div class="cap">Posts from the developer will show up here.</div></div>`;
+  return h + `<div class="feed">${items.slice(0, 3).map(p => post(p, g)).join('')}</div>`;
+}
+
+/* What Steam documents no data for, said plainly, with the way to see it. */
+const onSteamCard = (id, name) => `<section class="card pad onsteam">
+    <h2 class="t2" style="margin-bottom:4px">Everything else is on Steam</h2>
+    <p class="cap" style="margin:0 0 12px">Steam shares no description, price, screenshots or system requirements for ${name} with apps like Piston, so Piston doesn’t guess. Steam’s own page has them, with the buy button.</p>
+    <div class="chips" style="margin-bottom:14px">${['Description', 'Price and discounts', 'Screenshots and trailer', 'System requirements', 'Tags and languages'].map(x => `<span class="chip">${x}</span>`).join('')}</div>
+    <div class="actions">${btn('Open on Steam', { variant: 'primary', trail: 'ArrowUpRight01Icon', act: 'open', arg: LINKS.app(id) })}${btn('Open in the Steam app', { variant: 'raised', act: 'open', arg: LINKS.client(id) })}</div></section>`;
+
 export function storeGame(id) {
-  const s = getApp(id);
-  if (!s && appFailed(id)) return `<div class="page"><div class="head"><button class="link" type="button" data-act="back">${ic('ArrowLeft01Icon', 14)} Back</button></div><div class="card empty-card"><div class="t3">Couldn’t load this game</div><div class="cap">Steam didn’t answer, or this isn’t a store page. Check the connection and try again.</div><div class="actions" style="justify-content:center;margin-top:14px">${btn('Try again', { variant: 'raised', act: 'retry' })}</div></div></div>`;
-  if (!s) return `<div class="page"><div class="head"><button class="link" type="button" data-act="back">${ic('ArrowLeft01Icon', 14)} Back</button></div><div class="card empty-card"><div class="t3">Loading…</div><div class="cap">Fetching this game from the Steam store.</div></div></div>`;
+  const s = store.getApp(id);
+  if (!s) return `<div class="page"><div class="head"><button class="link" type="button" data-act="back">${ic('ArrowLeft01Icon', 14)} Back</button></div><div class="card empty-card"><div class="t3">Loading…</div><div class="cap">Looking this game up.</div></div></div>`;
   const g = gm(id), name = esc(s.name), own = has(id);
-  const slides = slidesOf(s);
-  const sty = u => u ? `background-image:url('${safeUrl(u)}')` : `background:color-mix(in srgb,var(--hue-${g.hue}) 16%,var(--surface-white))`;
-  const storeUrl = `https://store.steampowered.com/app/${s.app}`;
-  const priceRow = s.price ? priceHtml({ off: s.price.off, was: s.price.initial, now: s.price.final }) : `<span class="now">${s.free ? 'Free to Play' : s.soon ? 'Coming soon' : 'No price listed'}</span>`;
-  const plats = s.plat.map(p => PLAT[p] || p).join(' · ');
+  const sty = `background-image:${[s.hero, s.header].map(safeUrl).filter(Boolean).map(u => `url('${u}')`).join(',')}`;
   const buy = `<section class="card buy" data-spec="Purchase box · package name and price come from Store packages, pricing and release dates">
-    <div class="buy-t"><h2 class="t2">${own ? 'In your library' : s.free ? 'Play ' + name : 'Buy ' + name}</h2><span class="cap">${own ? 'Added on this device' : esc(plats)}</span></div>
-    <div class="buy-r">${own ? '' : `<span class="price">${priceRow}</span>`}
-      <div class="actions">${own ? btn('Play', { variant: 'primary', icon: 'PlayIcon', act: 'play', arg: id }) + btn('Library page', { variant: 'raised', act: 'game', arg: id })
-        : btn(s.free ? 'Get on Steam' : 'Buy on Steam', { variant: 'primary', icon: 'ShoppingCart01Icon', act: 'open', arg: storeUrl }) + btn('Add to library', { variant: 'raised', icon: 'PlusSignIcon', act: 'libadd', arg: id })}</div></div></section>`;
-  const media = slides.length ? `<div class="media">
-    <div class="mview"><div class="mscroll" id="mscroll" tabindex="0" aria-label="Trailer and screenshots">${slides.map(m => `<div class="slide${m.k === 'trailer' ? ' trailer' : ''}" style="${sty(m.src)}" data-spec="${m.k === 'trailer' ? 'Trailer · up to 1920 × 1080 · 16:9 · H.264 + AAC' : 'Screenshot · min 1920 × 1080 · 16:9 · gameplay only'}">${m.k === 'trailer' ? `<button class="playbig" type="button" data-act="open" data-arg="${storeUrl}" aria-label="Watch the trailer on Steam">${ic('PlayIcon', 26)}</button><span class="slide-tag">Trailer · opens on Steam</span>` : ''}</div>`).join('')}</div>
-      ${slides.length > 1 ? `<button class="mnav prev" type="button" data-act="mnav" data-arg="-1" aria-label="Previous">${ic('ArrowLeft01Icon', 18)}</button><button class="mnav next" type="button" data-act="mnav" data-arg="1" aria-label="Next">${ic('ArrowRight01Icon', 18)}</button><span class="mcount" id="mcount">1 / ${slides.length}</span>` : ''}</div>
-    ${slides.length > 1 ? `<div class="mthumbs" data-spec="Thumbnails · 232 × 130 · generated by Steam">${slides.map((m, i) => `<button class="mthumb${i ? '' : ' on'}" type="button" style="${sty(m.thumb)}" data-act="mslide" data-arg="${i}" aria-label="${m.k === 'trailer' ? 'Trailer' : 'Screenshot ' + (i + (slides[0].k === 'trailer' ? 0 : 1))}">${m.k === 'trailer' ? ic('PlayIcon', 16) : ''}</button>`).join('')}</div>` : ''}</div>` : '';
-  const about = s.about.length ? s.about.map(b => b.h ? `<h3 class="t3 ab-h">${esc(b.h)}</h3>` : b.li ? `<ul class="ab-ul">${b.li.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : `<p>${esc(b.p)}</p>`).join('') : `<p>${esc(s.short)}</p>`;
-  const reqCol = (title, rows) => rows.length ? `<div><h4 class="t3">${title}</h4><ul>${rows.map(([k, v]) => `<li>${k ? `<b>${esc(k)}</b>` : ''}${esc(v)}</li>`).join('')}</ul></div>` : '';
-  const reqs = s.min.length || s.rec.length ? `<section class="card pad" data-spec="System requirements · minimum and recommended, per platform"><h2 class="t2" style="margin-bottom:14px">System requirements</h2><div class="reqs">${reqCol('Minimum', s.min)}${reqCol('Recommended', s.rec)}</div></section>` : '';
-  const ck = on => on ? ic('CheckmarkCircle02Icon', 16) : '<span class="cap">—</span>';
-  const langs = s.langs.length ? `<section class="card pad" data-spec="Languages · interface, full audio and subtitles per language"><h2 class="t2" style="margin-bottom:6px">Languages supported</h2><div class="tscroll"><table class="ltable"><thead><tr><th>Language</th><th>Interface</th><th>Full audio</th></tr></thead><tbody>${s.langs.map(l => `<tr><td>${esc(l.l)}</td><td>${ck(true)}</td><td>${ck(l.audio)}</td></tr>`).join('')}</tbody></table></div></section>` : '';
-  const rev = `<section class="card pad" data-spec="User reviews · summary and recent versus all-time"><div class="rv-h"><h2 class="t2">User reviews</h2>${s.meta ? `<span class="chip">Metacritic ${s.meta}</span>` : ''}</div>
-    <div class="rv-b"><div><div class="rvbig">${s.recs ? nf(s.recs) : '—'}</div><div class="cap">reviews on Steam</div></div>${s.ach ? `<div><div class="rvbig">${nf(s.ach)}</div><div class="cap">Steam achievements</div></div>` : ''}${s.dlc ? `<div><div class="rvbig">${nf(s.dlc)}</div><div class="cap">DLC available</div></div>` : ''}</div></section>`;
-  const f = getFeatured(), more = f ? f.top.filter(i => i.app !== s.app).slice(0, 4).map(dealCard).join('') : '';
-  const kv = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
+    <div class="buy-t"><h2 class="t2">${own ? 'In your library' : 'See ' + name + ' on Steam'}</h2><span class="cap">${own ? 'Added on this device' : 'Price, description and screenshots are on Steam’s page'}</span></div>
+    <div class="buy-r"><div class="actions">${own
+      ? btn('Play', { variant: 'primary', icon: 'PlayIcon', act: 'play', arg: id }) + btn('Open on Steam', { variant: 'raised', trail: 'ArrowUpRight01Icon', act: 'open', arg: LINKS.app(id) }) + btn('Library page', { variant: 'raised', act: 'game', arg: id })
+      : btn('Open on Steam', { variant: 'primary', icon: 'ShoppingCart01Icon', trail: 'ArrowUpRight01Icon', act: 'open', arg: LINKS.app(id) }) + btn('Add to library', { variant: 'raised', icon: 'PlusSignIcon', act: 'libadd', arg: id })}</div></div></section>`;
+  const media = `<div class="media"><div class="mview"><div class="mscroll" aria-label="Art from Steam"><div class="slide" style="${sty}" data-spec="Library hero · art from Steam’s CDN"><button class="playbig" type="button" data-act="open" data-arg="${esc(LINKS.app(id))}" aria-label="See screenshots and the trailer on Steam">${ic('ArrowUpRight01Icon', 26)}</button><span class="slide-tag">Screenshots and trailer · open on Steam</span></div></div></div></div>`;
   const link = (href, label) => `<button class="eg-btn eg-btn--ghost" type="button" data-act="open" data-arg="${esc(href)}"><span class="eg-label">${label}</span>${ic('ArrowUpRight01Icon', 14)}</button>`;
   const side = `<aside class="scol">
-    <div class="hcap" style="${sty(s.header)}" role="img" aria-label="${name} header capsule" data-spec="Header capsule · 920 × 430"></div>
-    <p class="shortd" data-spec="Short description · plain text, a few hundred characters">${esc(s.short)}</p>
-    <dl class="kv" data-spec="Release date, developer and publisher">${kv('Released', esc(s.soon ? 'Coming soon' : s.release))}${kv('Developer', s.dev.map(esc).join(', '))}${kv('Publisher', s.pub.map(esc).join(', '))}${kv('Platforms', esc(plats))}${kv('Rating', s.age ? 'Age ' + esc(s.age) + '+' : '')}</dl>
-    <div data-spec="Tags · 5 or more, top 20 shown, ordered by weight"><div class="cap" style="margin-bottom:8px">Genres</div><div class="chips">${s.genres.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div></div>
-    ${s.cats.length ? `<div data-spec="Features and categories"><div class="cap" style="margin-bottom:8px">Features</div><div class="chips">${s.cats.slice(0, 12).map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div></div>` : ''}
-    ${s.notes ? `<div class="card pad note-box" data-spec="Content survey · age rating and content descriptors"><div class="cap">Content descriptors</div><div style="font-size:13px;margin-top:4px">${esc(s.notes.slice(0, 220))}</div></div>` : ''}
-    <div class="links" data-spec="Links · website and community, set in Basic Info">${link(storeUrl, 'View on Steam')}${s.site ? link(s.site, 'Visit the website') : ''}${link(`https://steamcommunity.com/app/${s.app}`, 'Community hub')}</div>
+    <div class="hcap" style="background-image:url('${safeUrl(s.header)}')" role="img" aria-label="${name} header capsule" data-spec="Header capsule · 920 × 430"></div>
+    <dl class="kv" data-spec="Facts Steam documents for apps like Piston"><dt>Steam app id</dt><dd>${s.app}</dd></dl>
+    <div class="links" data-spec="Links · Steam store page, Steam app, community hub">${link(LINKS.app(id), 'View on Steam')}${link(LINKS.client(id), 'Open in the Steam app')}${link(LINKS.hub(id), 'Community hub')}${link(LINKS.wishlist, 'Your wishlist on Steam')}</div>
   </aside>`;
   const specPanel = `<section class="card pad specpanel"><h2 class="t2">Steamworks asset and text specs</h2><p class="cap" style="margin:4px 0 12px">Sizes from the Steamworks documentation. The labels on this page show where each one appears.</p><div class="tscroll"><table class="ltable stbl"><thead><tr><th>Asset</th><th>Size</th><th>Needed</th><th>Where it appears</th></tr></thead><tbody>${SPEC.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
   return `<div class="spage">${s.hero ? `<div class="sbg" style="background-image:url('${safeUrl(s.hero)}'),url('${safeUrl(s.header)}')" data-spec="Page background · 1438 × 810 · optional"></div>` : ''}
   <div class="page">
-    <div class="head" style="margin-bottom:6px"><button class="link" type="button" data-act="back">${ic('ArrowLeft01Icon', 14)} Back</button><span class="cap">Store › ${esc(s.genres[0] || 'Games')}</span><span class="grow"></span>${btn('Asset specs', { variant: S.spec ? 'primary' : 'raised', icon: 'InformationCircleIcon', act: 'spec' })}</div>
+    <div class="head" style="margin-bottom:6px"><button class="link" type="button" data-act="back">${ic('ArrowLeft01Icon', 14)} Back</button><span class="cap">Store</span><span class="grow"></span>${btn('Asset specs', { variant: S.spec ? 'primary' : 'raised', icon: 'InformationCircleIcon', act: 'spec' })}</div>
     <h1 class="t1" style="font-size:30px;margin:6px 0 18px">${name}</h1>
-    <div class="sg"><div class="scol">${media}${buy}
-      <div class="about-wrap"><div class="head" style="margin:8px 0 10px"><h2 class="t2">About this game</h2></div><div class="about" data-spec="About This Game · formatted text, screenshots and GIFs; no outside links">${about}</div><button class="link" type="button" data-act="aboutmore" style="margin-top:8px">Read more</button></div>
-      ${reqs}${langs}${rev}</div>
+    <div class="sg"><div class="scol">${media}${buy}${reviewsCard(id)}${newsCard(g)}${onSteamCard(id, name)}</div>
       ${side}</div>
-    ${more ? `<div class="head"><h2 class="t2">Top sellers right now</h2></div><div class="deals">${more}</div>` : ''}
-    <div class="head"><span class="cap">Names, art and details are loaded from Steam’s public store data and belong to their owners. Prices are in USD.</span></div>
+    <div class="head"><span class="cap">Art is loaded from Steam’s servers and belongs to its owners. Reviews are written by Steam users. Piston isn’t made or endorsed by Valve.</span></div>
     ${specPanel}
   </div></div>`;
 }

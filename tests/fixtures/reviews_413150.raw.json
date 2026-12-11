@@ -1,0 +1,7 @@
+{"response":{"success":1,
+ "query_summary":{"num_reviews":3,"review_score":9,"review_score_desc":"Overwhelmingly Positive","total_positive":520000,"total_negative":8000,"total_reviews":528000},
+ "reviews":[
+  {"recommendationid":"1001","author":{"steamid":"76561198000000001","num_reviews":12,"playtime_forever":18000,"playtime_at_review":12000,"last_played":1790000000},"language":"english","review":"A calm, generous game. The first season took me a weekend and then I looked up and it was winter again.","timestamp_created":1700000000,"timestamp_updated":1700000000,"voted_up":true,"votes_up":4200,"votes_funny":120,"weighted_vote_score":0.97,"comment_count":10,"steam_purchase":true,"received_for_free":false,"written_during_early_access":false},
+  {"recommendationid":"1002","author":{"steamid":"76561198000000002","playtime_at_review":300},"language":"english","review":"Slow start. It pays off once the farm stops being a chore and starts being a place you want to be.","timestamp_created":1710000000,"voted_up":true,"votes_up":900,"votes_funny":2,"steam_purchase":true,"received_for_free":false,"written_during_early_access":true},
+  {"recommendationid":"1003","author":{"steamid":"76561198000000003","playtime_at_review":90},"language":"english","review":"Not for me. I wanted more combat and less fishing.","timestamp_created":1720000000,"voted_up":false,"votes_up":55,"votes_funny":9,"steam_purchase":false,"received_for_free":true,"written_during_early_access":false}
+ ],"cursor":"AoJ4"}}

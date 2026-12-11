@@ -61,6 +61,33 @@ impl Account {
     fn has_key(&self) -> bool {
         self.held.lock().unwrap().key.is_some()
     }
+
+    /// Load a saved SteamID and key from the OS credential store if nothing is held yet. Returns whether an account is held.
+    fn ensure_loaded(&self) -> bool {
+        if self.steamid().is_some() {
+            return true;
+        }
+        let Some(id) = recall(ID_ENTRY) else { return false };
+        if !webapi::valid_steamid(&id) {
+            forget(ID_ENTRY);
+            forget(KEY_ENTRY);
+            return false;
+        }
+        let key = recall(KEY_ENTRY).and_then(|k| webapi::clean_key(&k).ok());
+        let mut h = self.held.lock().unwrap();
+        if h.steamid.is_none() {
+            h.steamid = Some(id);
+            h.key = key.map(ApiKey);
+        }
+        true
+    }
+
+    /// The person's own Web API key, for Rust-side callers such as the store catalogue. It stays in Rust: it is never
+    /// returned to the UI, logged or put in an error.
+    pub fn api_key(&self) -> Option<String> {
+        self.ensure_loaded();
+        self.key()
+    }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -128,17 +155,8 @@ fn persisted_now(acct: &Account) -> bool {
 #[tauri::command]
 pub async fn steam_session(acct: State<'_, Account>, client: State<'_, SteamClient>) -> Result<Option<Profile>, ApiError> {
     purge_legacy(&acct);
-    if acct.steamid().is_none() {
-        let Some(id) = recall(ID_ENTRY) else { return Ok(None) };
-        if !webapi::valid_steamid(&id) {
-            forget(ID_ENTRY);
-            forget(KEY_ENTRY);
-            return Ok(None);
-        }
-        let key = recall(KEY_ENTRY).and_then(|k| webapi::clean_key(&k).ok());
-        let mut h = acct.held.lock().unwrap();
-        h.steamid = Some(id);
-        h.key = key.map(ApiKey);
+    if !acct.ensure_loaded() {
+        return Ok(None);
     }
     let (id, key) = (acct.steamid().unwrap(), acct.key());
     let persisted = persisted_now(&acct);

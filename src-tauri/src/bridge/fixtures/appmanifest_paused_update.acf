@@ -1,0 +1,16 @@
+"AppState"
+{
+	"appid"		"413150"
+	"name"		"Stardew Valley"
+	"StateFlags"		"1542"
+	"installdir"		"Stardew Valley"
+	"LastUpdated"		"1730000000"
+	"SizeOnDisk"		"640000000"
+	"buildid"		"15000001"
+	"BytesToDownload"		"800000000"
+	"BytesDownloaded"		"400000000"
+	"BytesToStage"		"0"
+	"BytesStaged"		"0"
+	"TargetBuildID"		"15000002"
+	"AutoUpdateBehavior"		"0"
+}
