@@ -1,4 +1,5 @@
 mod account;
+mod achievements;
 mod bridge;
 mod openid;
 mod steam;
@@ -30,6 +31,7 @@ pub fn run() {
             account::steam_remove_api_key,
             account::steam_sign_out,
             account::steam_owned_games,
+            achievements::steam_achievements,
             bridge::steam_bridge_status,
             bridge::steam_bridge_rescan,
             bridge::steam_bridge_open,

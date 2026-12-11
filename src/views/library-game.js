@@ -1,7 +1,8 @@
 import { S } from '../state.js';
 import { esc, safeUrl, dateLabel } from '../lib/util.js';
-import { ic, btn, ibtn, tabs, stat, art } from '../ui/kit.js';
-import { hours } from '../data/account.js';
+import { ic, btn, ibtn, tabs, stat, art, bar } from '../ui/kit.js';
+import { hours, signedIn, needsKey, PLATFORM_NAMES } from '../data/account.js';
+import { getAch, achFailed } from '../data/achievements.js';
 import { isFav } from '../data/library.js';
 import { getNews, newsFailed } from '../data/steam.js';
 import { post } from '../ui/post.js';
@@ -20,9 +21,58 @@ export function gamePage(g) {
     ${g.own ? `<div class="tiles">
       <div class="card">${stat('Playtime', esc(hours(g.own.minutes)))}</div>
       <div class="card">${stat('Last played', g.own.last ? dateLabel(g.own.last) : 'Never')}</div>
+      <div class="card">${stat('Last two weeks', g.own.recent ? esc(hours(g.own.recent)) : 'None')}</div>
+      <div class="card">${achStat(g)}</div>
     </div>` : ''}
-    <div class="head">${tabs([['overview', 'Overview'], ['news', 'What’s new']], S.gtab, 'gtab', true)}</div>
+    <div class="head">${tabs(hasAch(g) ? [['overview', 'Overview'], ['ach', 'Achievements'], ['news', 'What’s new']] : [['overview', 'Overview'], ['news', 'What’s new']], S.gtab === 'ach' && !hasAch(g) ? 'overview' : S.gtab, 'gtab', true)}</div>
     ${gameTab(g)}
+  </div>`;
+}
+
+/* achievements come from the person's own account, so only a game they own has them */
+const hasAch = g => !!g.own && signedIn() && !needsKey();
+
+/* the summary tile: how many are unlocked, or why we can't say */
+function achStat(g) {
+  const r = getAch(g.id), f = achFailed(g.id);
+  if (r) return r.total ? stat('Achievements', `${r.unlocked} of ${r.total}`, bar(Math.round(100 * r.unlocked / r.total))) : stat('Achievements', 'None on Steam');
+  if (f) return stat('Achievements', f.code === 'none' ? 'None on Steam' : 'Not available');
+  return stat('Achievements', '<span class="skeleton" style="width:60%;height:14px"></span>');
+}
+
+const ACH_FILTERS = [['all', 'All'], ['done', 'Unlocked'], ['todo', 'Locked']];
+export const ACH_SORTS = { steam: 'Steam’s order', rare: 'Rarest first', recent: 'Recently unlocked' };
+const pctText = p => (p < 10 ? p.toFixed(1) : String(Math.round(p))) + '%';
+
+function achList(g) {
+  const note = (t, text, acts = '') => `<div class="card empty-card"><div class="t3">${t}</div><div class="cap">${text}</div>${acts ? `<div class="actions" style="justify-content:center;margin-top:14px">${acts}</div>` : ''}</div>`;
+  const r = getAch(g.id), f = achFailed(g.id);
+  if (!r && f) {
+    if (f.code === 'none') return note('No achievements', 'Steam doesn’t list achievements for this game.');
+    if (f.code === 'private') return note('Steam didn’t share your achievements', esc(f.message), btn('Open Steam privacy settings', { variant: 'primary', act: 'open', arg: 'https://steamcommunity.com/my/edit/settings' }) + btn('Try again', { variant: 'raised', act: 'retryach', arg: g.id }));
+    if (f.code === 'bad_key') return note('Steam rejected your key', esc(f.message), btn('Replace your key', { variant: 'primary', act: 'keydlg' }));
+    return note('Couldn’t load achievements', esc(f.message), btn('Try again', { variant: 'raised', act: 'retryach', arg: g.id }));
+  }
+  if (!r) return note('Loading achievements…', 'Asking Steam for your progress.');
+  if (!r.total) return note('No achievements', 'Steam doesn’t list achievements for this game.');
+  let l = r.items.filter(a => S.af === 'done' ? a.done : S.af === 'todo' ? !a.done : true);
+  if (S.asort === 'rare') l = [...l].sort((a, b) => (a.pct == null) - (b.pct == null) || a.pct - b.pct);
+  else if (S.asort === 'recent') l = [...l].sort((a, b) => b.at - a.at);
+  const shown = l.slice(0, S.shown || 60);
+  const pct = Math.round(100 * r.unlocked / r.total);
+  return `<div class="card ach-sum"><div class="grow"><div class="t3">${r.unlocked} of ${r.total} unlocked</div>${bar(pct)}</div><span class="t2">${pct}%</span></div>
+    ${r.partial ? '<p class="cap" style="margin:10px 0 0">Steam didn’t send everything: some names, icons or rarity numbers may be missing. Try again later.</p>' : ''}
+    <div class="libbar" style="margin-top:14px">${tabs(ACH_FILTERS, S.af, 'af', false)}${btn(`Sort: ${ACH_SORTS[S.asort] || ACH_SORTS.steam}`, { variant: 'ghost', trail: 'ArrowDown01Icon', act: 'asort' })}</div>
+    ${l.length ? `<div class="card list ach-list">${shown.map(a => achRow(a)).join('')}</div>${l.length > shown.length ? `<div class="actions" style="justify-content:center;margin-top:16px">${btn(`Show more · ${l.length - shown.length} left`, { variant: 'raised', act: 'showmore' })}</div>` : ''}` : note('Nothing here', S.af === 'done' ? 'No achievements unlocked yet.' : 'Everything is unlocked.')}`;
+}
+
+function achRow(a) {
+  const img = safeUrl(a.done ? a.icon : a.gray || a.icon);
+  const desc = a.desc || (a.hidden && !a.done ? 'Hidden achievement. Steam doesn’t describe it until you unlock it.' : '');
+  return `<div class="li ach${a.done ? '' : ' locked'}">
+    <span class="aicon"${img ? ` style="background-image:url('${img}')"` : ''}>${img ? '' : ic('Award01Icon', 20)}</span>
+    <div class="grow"><div class="t3">${esc(a.name)}${a.hidden ? ' <span class="chip">Hidden</span>' : ''}${a.pct != null && a.pct < 10 ? ' <span class="chip">Rare</span>' : ''}</div>${desc ? `<div class="cap">${esc(desc)}</div>` : ''}</div>
+    <div class="ach-r cap">${a.done ? `<div>${a.at ? 'Unlocked ' + dateLabel(a.at) : 'Unlocked'}</div>` : '<div>Locked</div>'}${a.pct != null ? `<div>${pctText(a.pct)} of players</div>` : ''}</div>
   </div>`;
 }
 
@@ -34,8 +84,15 @@ function newsList(g) {
   return `<div class="feed">${items.map(p => post(p, g)).join('')}</div>`;
 }
 
+/* Steam splits playtime by platform; only worth showing once more than one has any */
+function platformRows(g) {
+  const p = g.own ? Object.entries(g.own.platforms).filter(([, m]) => m > 0) : [];
+  return p.length > 1 ? p.map(([k, m]) => ['Played on ' + PLATFORM_NAMES[k], hours(m)]) : [];
+}
+
 function gameTab(g) {
   if (S.gtab === 'news') return newsList(g);
+  if (S.gtab === 'ach' && hasAch(g)) return achList(g);
   const items = getNews(g.id);
   const latest = items && items[0];
   const kv = (k, v) => v ? `<div class="li"><div class="grow cap">${k}</div><span class="t3" style="font-weight:500;text-align:right">${v}</span></div>` : '';
@@ -45,6 +102,7 @@ function gameTab(g) {
     <div style="display:flex;flex-direction:column;gap:16px">
       <div class="card"><div class="sec" style="margin:12px 4px 0">On Steam</div><div class="list">
         ${installRows(g.id).map(([k, v]) => kv(k, esc(v))).join('')}
+        ${platformRows(g).map(([k, v]) => kv(k, esc(v))).join('')}
         <div class="li">${btn('Store page', { variant: 'ghost', trail: 'ArrowRight01Icon', act: 'sapp', arg: g.id })}</div>
         ${link('Open on Steam', `https://store.steampowered.com/app/${g.id}`)}${link('Community hub', `https://steamcommunity.com/app/${g.id}`)}
       </div></div>

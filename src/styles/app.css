@@ -347,3 +347,14 @@ dialog.key-dlg .eg-dialog{width:min(460px,calc(100vw - 32px))}
 .empty-note{padding:6px 0}
 .rv-b + .bar{margin-top:12px}
 .promo .deal-row{padding:10px 16px}
+
+/* library toolbar and achievements */
+.libbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 16px}
+.ach-sum{display:flex;align-items:center;gap:16px;padding:16px 20px}
+.ach-sum .bar{margin-top:8px}
+.ach-list{margin-top:0}
+.ach{align-items:flex-start}
+.ach.locked .aicon{filter:grayscale(1);opacity:.7}
+.aicon{width:48px;height:48px;border-radius:8px;flex:none;background:var(--surface-recessed) center/cover no-repeat;display:grid;place-items:center;color:var(--ink-muted)}
+.ach-r{text-align:right;flex:none;font-variant-numeric:tabular-nums}
+.ach .chip{margin-left:6px;vertical-align:middle}

@@ -1,0 +1,6 @@
+{"playerstats":{"steamID":"76561198000000000","gameName":"Test Game","achievements":[
+ {"apiname":"ACH_FIRST","achieved":1,"unlocktime":1700000000,"name":"First Steps","description":"Start the game"},
+ {"apiname":"ACH_RARE","achieved":0,"unlocktime":0,"name":"Rare One","description":"Do the rare thing"},
+ {"apiname":"ACH_SECRET","achieved":0,"unlocktime":0,"name":"Secret","description":""},
+ {"apiname":"ACH_HIDDEN_DONE","achieved":1,"unlocktime":1710000000,"name":"Hidden Done","description":"You found it"}
+],"success":true}}

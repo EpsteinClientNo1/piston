@@ -52,7 +52,7 @@ pub struct Account {
 }
 
 impl Account {
-    fn steamid(&self) -> Option<String> {
+    pub fn steamid(&self) -> Option<String> {
         self.held.lock().unwrap().steamid.clone()
     }
     fn key(&self) -> Option<String> {

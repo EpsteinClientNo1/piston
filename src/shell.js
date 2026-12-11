@@ -1,14 +1,16 @@
 /* App shell: header, sidebar, stage, popovers, toasts and every data-act handler. */
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { S, go as push, back, forward } from './state.js';
+import { S, go as push, back, forward, saveView } from './state.js';
 import { $, $$, inTauri } from './lib/util.js';
 import { ic, ibtn, btn, tabs, profileAvatar } from './ui/kit.js';
 import { acct, restore, signIn, cancelSignIn, saveKey, removeKey, retryOwned, signOut, signedIn, needsKey, fail } from './data/account.js';
 import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
+import { retryAch, clearAch } from './data/achievements.js';
 import { active, pct } from './data/downloads.js';
 import { startBridge, onBridge, steam as steamOpen, installedApp, hasSteam } from './data/bridge.js';
-import { library } from './views/library.js';
+import { library, SORTS, sortKey } from './views/library.js';
+import { ACH_SORTS } from './views/library-game.js';
 import { store, storeSearchInput } from './views/store.js';
 import { downloads, patchLive } from './views/downloads.js';
 import { gm } from './data/model.js';
@@ -193,9 +195,22 @@ const ACT = {
     try { await removeKey(); renderAccount(); S.game = null; render(); toast('Key removed', 'Your games are hidden until you add a key again.'); }
     catch (e) { toast('Couldn’t remove the key', fail(e).message); }
   },
-  signout: async () => { await signOut(); renderAccount(); S.game = null; S.shown = 60; render(); toast('Signed out', 'Your Steam ID and key are removed from this device. Back to the starter library.'); },
+  signout: async () => { await signOut(); clearAch(); renderAccount(); S.game = null; S.shown = 60; render(); toast('Signed out', 'Your Steam ID and key are removed from this device. Back to the starter library.'); },
   showmore: () => { S.shown = (S.shown || 60) + 60; render({ keepScroll: true }); },
   retryowned: () => { retryOwned(); render(); },
+  retryach: id => { retryAch(id); render(); },
+  /* library filter and sort; the sort is remembered, the filter is not */
+  pf: f => { S.pf = f; S.shown = 60; render({ keepScroll: true }); },
+  sort: (a, el) => {
+    const owned = signedIn(), now = sortKey();
+    const items = Object.entries(SORTS).filter(([, v]) => owned || v[1]).map(([k, v]) => ({ label: v[owned ? 0 : 1], value: k, checked: k === now, onSelect: () => { S.sort = k; S.shown = 60; saveView(); render({ keepScroll: true }); } }));
+    openPop(E.Menu({ sections: [{ items }], onSelect: closePop, onClose: closePop }), el);
+  },
+  af: f => { S.af = f; S.shown = 60; render({ keepScroll: true }); },
+  asort: (a, el) => {
+    const items = Object.entries(ACH_SORTS).map(([k, label]) => ({ label, checked: k === (S.asort || 'steam'), onSelect: () => { S.asort = k; S.shown = 60; render({ keepScroll: true }); } }));
+    openPop(E.Menu({ sections: [{ items }], onSelect: closePop, onClose: closePop }), el);
+  },
   notes: (a, el) => {
     const n = document.createElement('div'); n.className = 'card notes';
     n.innerHTML = `<div class="hd"><span class="t3">Notifications</span></div><div class="none"><div class="t3">You’re all caught up</div><div class="cap" style="margin-top:4px">Update and download alerts will show here.</div></div>`;

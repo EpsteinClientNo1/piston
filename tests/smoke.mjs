@@ -86,10 +86,24 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
         if (!st.hasKey) throw { code: 'no_key', message: 'Add your Steam Web API key to load your games.' };
         if (st.scenario === 'private') throw { code: 'private', message: 'Steam didn’t share your game list. Set “Game details” to Public in your Steam privacy settings.' };
         return [
-          { appid: 413150, name: 'Stardew Valley', playtime_forever: 5400, rtime_last_played: 1796000000 },
+          { appid: 413150, name: 'Stardew Valley', playtime_forever: 5400, rtime_last_played: 1796000000, playtime_2weeks: 120, playtime_windows_forever: 5000, playtime_mac_forever: 0, playtime_linux_forever: 0, playtime_deck_forever: 400 },
           { appid: 1145360, name: 'Hades', playtime_forever: 90, rtime_last_played: 1790000000 },
           { appid: 1245620, name: 'ELDEN RING', playtime_forever: 0, rtime_last_played: 0 },
         ];
+      }
+      /* what Rust's steam_achievements returns for three kinds of game */
+      if (cmd === 'steam_achievements') {
+        if (!st.hasKey) throw { code: 'no_key', message: 'Add your Steam Web API key to load your achievements.' };
+        if (a.appid === 1145360) throw { code: 'none', message: 'This game has no Steam achievements.' };
+        if (a.appid === 1245620) throw { code: 'private', message: 'Steam didn’t share your achievements for this game. Set “Game details” to Public in your Steam privacy settings.' };
+        const ic = n => 'https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/413150/' + n + '.jpg';
+        const A = (apiname, name, description, o) => ({ apiname, name, description, hidden: false, achieved: false, unlockTime: 0, percent: null, icon: ic(apiname), iconGray: ic(apiname + '_g'), ...o });
+        return { appid: 413150, unlocked: 2, total: 4, partial: false, items: [
+          A('A1', 'Joja Co. Member', 'Become a member', { achieved: true, unlockTime: 1790000000, percent: 40.1 }),
+          A('A2', 'Legend', 'Earn a lot of money', { percent: 2.4 }),
+          A('A3', 'Mystery', '', { hidden: true, percent: 0.4 }),
+          A('A4', 'Perfection', 'Reach 100% perfection', { achieved: true, unlockTime: 1796000000, percent: 5.1 }),
+        ] };
       }
       if (cmd === 'steam_sign_out') { st.hasKey = false; return null; }
       throw 'unknown command ' + cmd;
@@ -248,6 +262,67 @@ await page.evaluate(() => { window.__acct.scenario = 'ok'; });
 await page.locator('.stage').getByRole('button', { name: 'Try again' }).click(); await page.waitForTimeout(1200);
 check('Try again loads the library once the setting is fixed', (await page.locator('.grid .tile').count()) === 3);
 
+/* ---------- sorting, filtering and totals ---------- */
+const calls = n => page.evaluate(n => window.__calls.filter(c => c[0] === n).map(c => c[1]), n);
+const names = async () => (await page.locator('.grid .tile .ct').allInnerTexts()).map(t => t.trim());
+const sortTo = async label => { await page.locator('[data-act=sort]').click(); await settle(); await page.locator('.pop').getByText(label, { exact: true }).click(); await settle(); };
+check('library opens sorted by recently played', JSON.stringify(await names()) === JSON.stringify(['Stardew Valley', 'Hades', 'ELDEN RING']));
+check('library header totals come from the account', /3 games · 92 h played in total · 1 never played/.test(await page.locator('.stage').innerText()));
+await page.locator('[data-act=sort]').click(); await settle();
+check('sort menu lists the playtime orders when signed in', ['Recently played', 'Name A–Z', 'Most played', 'Least played'].every(l => /./.test(l)) && (await page.locator('.pop .eg-dropmenu__item').allInnerTexts()).map(t => t.trim()).join('|') === 'Recently played|Name A–Z|Most played|Least played');
+await page.keyboard.press('Escape'); await settle();
+await sortTo('Name A–Z');
+check('sort by name', JSON.stringify(await names()) === JSON.stringify(['ELDEN RING', 'Hades', 'Stardew Valley']));
+check('the sort order is remembered', await page.evaluate(() => /name/.test(localStorage.getItem('piston.libview.v1'))));
+await sortTo('Least played');
+check('sort by least played', JSON.stringify(await names()) === JSON.stringify(['ELDEN RING', 'Hades', 'Stardew Valley']));
+await sortTo('Most played');
+check('sort by most played', JSON.stringify(await names()) === JSON.stringify(['Stardew Valley', 'Hades', 'ELDEN RING']));
+await sortTo('Recently played');
+const filter = async label => { await page.locator('.libbar').getByRole('tab', { name: label, exact: true }).click(); await settle(); };
+await filter('Never played');
+check('filter: never played', JSON.stringify(await names()) === JSON.stringify(['ELDEN RING']) && /1 of 3/.test(await page.locator('.stage .head').first().innerText() + await page.locator('.stage').innerText()));
+await filter('Last 2 weeks');
+check('filter: played in the last two weeks', JSON.stringify(await names()) === JSON.stringify(['Stardew Valley']));
+await filter('Played');
+check('filter: played', JSON.stringify(await names()) === JSON.stringify(['Stardew Valley', 'Hades']));
+check('filtered view hides the account totals', !/played in total/.test(await page.locator('.stage').innerText()));
+await page.keyboard.press('Control+k'); await page.keyboard.type('zzzz'); await settle();
+check('a filter with nothing in it says so', /Nothing here/.test(await page.locator('.stage').innerText()));
+await page.keyboard.press('Escape'); await settle();
+await filter('All');
+check('filter: all', (await page.locator('.grid .tile').count()) === 3);
+await page.screenshot({ path: `${out}/14-library-sort.png` });
+
+/* ---------- achievements ---------- */
+await page.locator('.grid .tile:has-text("Stardew")').click(); await settle();
+check('game page shows playtime in the last two weeks and the platform split', /Last two weeks[\s\S]*2\.0 h/.test(await page.locator('.tiles').innerText()) && /Played on Windows/.test(await page.locator('.stage').innerText()) && /Played on Steam Deck/.test(await page.locator('.stage').innerText()) && !/Played on macOS/.test(await page.locator('.stage').innerText()));
+check('achievement summary tile reads 2 of 4', /Achievements\s*2 of 4/.test((await page.locator('.tiles').innerText()).replace(/\n/g, ' ')));
+check('achievements asked for with the app id and nothing secret', JSON.stringify(await calls('steam_achievements')).includes('"appid":413150') && !JSON.stringify(await calls('steam_achievements')).toLowerCase().includes('key'));
+await page.getByRole('tab', { name: 'Achievements' }).click(); await settle();
+check('achievements tab lists every achievement', (await page.locator('.ach').count()) === 4 && /2 of 4 unlocked/.test(await page.locator('.ach-sum').innerText()) && /50%/.test(await page.locator('.ach-sum').innerText()));
+check('a locked hidden achievement is not described', /Hidden achievement/.test(await page.locator('.ach:has-text("Mystery")').innerText()) && /Hidden/.test(await page.locator('.ach:has-text("Mystery") .chip').first().innerText()));
+check('unlocked ones show when, locked ones show rarity', /Unlocked/.test(await page.locator('.ach:has-text("Perfection")').innerText()) && /2\.4% of players/.test(await page.locator('.ach:has-text("Legend")').innerText()) && /Rare/.test(await page.locator('.ach:has-text("Legend")').innerText()));
+check('locked icons are the grey ones', await page.locator('.ach.locked:has-text("Legend") .aicon').evaluate(e => /Legend|A2_g/.test(e.style.backgroundImage)) && await page.locator('.ach:not(.locked):has-text("Joja") .aicon').evaluate(e => /A1\.jpg/.test(e.style.backgroundImage)));
+await page.locator('.libbar').getByRole('tab', { name: 'Locked', exact: true }).click(); await settle();
+check('locked filter', (await page.locator('.ach').count()) === 2 && !(await page.locator('.stage').innerText()).includes('Perfection'));
+await page.locator('.libbar').getByRole('tab', { name: 'All', exact: true }).last().click(); await settle();
+await page.locator('[data-act=asort]').click(); await settle(); await page.locator('.pop').getByText('Rarest first').click(); await settle();
+check('rarest first puts the smallest share on top', /Mystery/.test((await page.locator('.ach').first().innerText())));
+await page.locator('[data-act=asort]').click(); await settle(); await page.locator('.pop').getByText('Recently unlocked').click(); await settle();
+check('recently unlocked puts the newest on top', /Perfection/.test((await page.locator('.ach').first().innerText())));
+await page.screenshot({ path: `${out}/15-achievements.png` });
+await page.locator('.gband [data-act=back]').click(); await settle();
+await page.locator('.grid .tile:has-text("Hades")').click(); await settle();
+await page.getByRole('tab', { name: 'Achievements' }).click(); await settle();
+check('a game without achievements says so', /No achievements/.test(await page.locator('.stage').innerText()) && /None on Steam/.test(await page.locator('.tiles').innerText()));
+await page.locator('.gband [data-act=back]').click(); await settle();
+await page.locator('.grid .tile:has-text("ELDEN RING")').click(); await settle();
+await page.getByRole('tab', { name: 'Achievements' }).click(); await settle();
+check('private game details explain the fix and link to Steam privacy settings', /Steam didn’t share your achievements/.test(await page.locator('.stage').innerText()) && await page.locator('.stage [data-arg="https://steamcommunity.com/my/edit/settings"]').count() === 1);
+check('a failed achievements load does not retry in a loop', await page.evaluate(() => new Promise(res => { const n = () => window.__calls.filter(c => c[0] === 'steam_achievements' && c[1].appid === 1245620).length; const a = n(); setTimeout(() => res(n() === a && a === 1), 1200); })));
+await page.locator('.gband [data-act=back]').click(); await settle();
+
 await page.locator('[data-act=account]').click(); await settle();
 check('signed-in menu shows the name and sign out', /Test Player/.test(await page.locator('.pop').innerText()) && /Sign out/.test(await page.locator('.pop').innerText()));
 await page.locator('.pop').getByText('Remove your key').click(); await settle();
@@ -255,10 +330,16 @@ check('removing the key returns to the key prompt', /add your Steam Web API key/
 await page.locator('[data-act=account]').click(); await settle();
 await page.locator('.pop').getByText('Sign out').click(); await settle();
 check('sign out returns the starter library', (await page.locator('.grid .tile').count()) === 12);
+check('the starter library has no playtime filters and no playtime sorts', await page.locator('.libbar [data-act=pf]').count() === 0);
+await page.locator('[data-act=sort]').click(); await settle();
+check('starter library sorts by library order or name only', (await page.locator('.pop .eg-dropmenu__item').allInnerTexts()).map(t => t.trim()).join('|') === 'Library order|Name A–Z');
+await page.keyboard.press('Escape'); await settle();
+await page.locator('.grid .tile').first().click(); await settle();
+check('a game outside an account has no achievements tab', await page.getByRole('tab', { name: 'Achievements' }).count() === 0);
+await page.locator('.gband [data-act=back]').click(); await settle();
 check('sign out asked Rust to forget the account', await page.evaluate(() => window.__calls.some(c => c[0] === 'steam_sign_out')));
 
 /* ---------- local Steam bridge ---------- */
-const calls = n => page.evaluate(n => window.__calls.filter(c => c[0] === n).map(c => c[1]), n);
 const push = (_unused, fn) => page.evaluate(([, fn]) => { const b = window.__bridge; const apply = new Function('b', 'app', fn); apply(b, (id) => b.apps.find(a => a.appid === id)); window.__emit('steam-bridge-changed', b); }, [null, fn]);
 await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
 check('an installed game is marked on its tile', await page.locator('.grid .tile:has-text("Hades") .inst-ok').count() === 1);

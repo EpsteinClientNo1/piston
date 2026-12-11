@@ -60,7 +60,12 @@ export async function signOut() {
 
 /* ---------- owned games ---------- */
 let wait = null;
-const norm = g => ({ id: +g.appid, name: String(g.name || 'App ' + g.appid), minutes: +g.playtime_forever || 0, last: +g.rtime_last_played || 0 });
+const norm = g => ({
+  id: +g.appid, name: String(g.name || 'App ' + g.appid), minutes: +g.playtime_forever || 0, last: +g.rtime_last_played || 0,
+  /* minutes in the last two weeks, and minutes per platform; Steam leaves these out when they are zero */
+  recent: +g.playtime_2weeks || 0,
+  platforms: { windows: +g.playtime_windows_forever || 0, mac: +g.playtime_mac_forever || 0, linux: +g.playtime_linux_forever || 0, deck: +g.playtime_deck_forever || 0 },
+});
 
 export function loadOwned() {
   if (acct.owned) return Promise.resolve(acct.owned);
@@ -91,4 +96,5 @@ export const ownedEntry = id => {
   if (cache.for !== acct.owned) cache = { for: acct.owned, map: byId() };
   return cache.map.get(+id) || null;
 };
+export const PLATFORM_NAMES = { windows: 'Windows', mac: 'macOS', linux: 'Linux', deck: 'Steam Deck' };
 export const hours = m => (m < 1 ? 'Not played yet' : m < 60 ? m + ' min' : (m / 60).toFixed(m < 600 ? 1 : 0) + ' h');
