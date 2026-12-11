@@ -96,6 +96,24 @@ function familyNote() {
     <div class="actions" style="margin-top:12px">${btn('Open Steam', { variant: 'raised', act: 'steammain' })}</div></div></div>`;
 }
 
+const moreButton = left => (left > 0 ? `<div class="actions more" style="justify-content:center;margin-top:24px">${btn(`Show more · ${left} left`, { variant: 'raised', act: 'showmore' })}</div>` : '');
+
+/* "Show more" adds the next page of tiles to the grid that is already on screen. Redrawing the whole page for every
+ * click made each one slower than the last (about half a second at 2,000 games, measured by `npm run perf`). Returns
+ * false when the page is not the plain library grid it expects, and the caller redraws everything as before. */
+export function showMore() {
+  const grid = document.querySelector('#stage .grid');
+  if (S.view !== 'library' || S.game || !grid) return false;
+  const l = libList(), had = Math.min(S.shown || PAGE, l.length);
+  if (grid.children.length !== had) return false;
+  S.shown = (S.shown || PAGE) + PAGE;
+  const upto = Math.min(S.shown, l.length);
+  grid.insertAdjacentHTML('beforeend', l.slice(had, upto).map(tile).join(''));
+  const old = grid.nextElementSibling;
+  if (old && old.classList.contains('more')) { const left = moreButton(l.length - upto); if (left) old.outerHTML = left; else old.remove(); }
+  return true;
+}
+
 const notice = text => `<div class="card empty-card"><div class="t3">${text[0]}</div><div class="cap">${text[1]}</div></div>`;
 
 export const library = {
@@ -141,7 +159,7 @@ export const library = {
       ${S.set === 'family' ? familyNote() : ''}
       ${ids().length > 1 && S.set !== 'family' ? toolbar() : ''}
       ${isOwned() || S.q || S.set !== 'all' ? '' : `<p class="cap" style="margin:-6px 0 14px">A starter library of public Steam games. ${inTauri() ? 'Sign in with Steam from the account button to see your own.' : 'Signing in needs the desktop app: run npm run app.'}</p>`}
-      ${l.length ? `<div class="grid">${shown.map(tile).join('')}</div>${l.length > shown.length ? `<div class="actions" style="justify-content:center;margin-top:24px">${btn(`Show more · ${l.length - shown.length} left`, { variant: 'raised', act: 'showmore' })}</div>` : ''}` : notice(['Nothing here', S.q ? 'No games match this search.' : isOwned() && S.pf !== 'all' ? 'No games match this filter. Pick “All” to see everything you own.' : S.set === 'fav' ? 'Favourite a game from its page and it will show up here.' : S.set === 'installed' ? 'Steam has no installed games on this device yet.' : S.set === 'family' ? 'None of the installed games on this device name another Steam account as their owner. Steam keeps your full family library in its own app.' : 'No games yet.'])}
+      ${l.length ? `<div class="grid">${shown.map(tile).join('')}</div>${moreButton(l.length - shown.length)}` : notice(['Nothing here', S.q ? 'No games match this search.' : isOwned() && S.pf !== 'all' ? 'No games match this filter. Pick “All” to see everything you own.' : S.set === 'fav' ? 'Favourite a game from its page and it will show up here.' : S.set === 'installed' ? 'Steam has no installed games on this device yet.' : S.set === 'family' ? 'None of the installed games on this device name another Steam account as their owner. Steam keeps your full family library in its own app.' : 'No games yet.'])}
     </div>`;
   },
 };
