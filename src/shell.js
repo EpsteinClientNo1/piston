@@ -2,8 +2,8 @@
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { S, go as push, back, forward } from './state.js';
 import { $, $$, esc, inTauri } from './lib/util.js';
-import { ic, ibtn, tabs, profileAvatar } from './ui/kit.js';
-import { acct, restore, signIn, signOut, signedIn } from './data/account.js';
+import { ic, ibtn, btn, tabs, profileAvatar } from './ui/kit.js';
+import { acct, restore, signIn, cancelSignIn, saveKey, removeKey, retryOwned, signOut, signedIn, needsKey, fail } from './data/account.js';
 import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
 import { dl, pct } from './data/downloads.js';
@@ -134,8 +134,17 @@ const ACT = {
   account: (a, el) => {
     const web = (label, icon, url) => ({ label, icon, onSelect: () => openExternal(url) });
     const sections = [];
-    if (signedIn()) sections.push({ label: acct.profile.name, items: [{ label: 'View Steam profile', icon: 'user-round', onSelect: () => openExternal(`https://steamcommunity.com/profiles/${acct.profile.steamid}`) }] });
-    else sections.push({ items: [{ label: acct.status === 'signing' ? 'Sign-in window open…' : 'Sign in with Steam', icon: 'log-in', disabled: acct.status === 'signing', onSelect: ACT.signin }] });
+    if (signedIn()) {
+      const p = acct.profile;
+      sections.push({ label: p.name, items: [{ label: 'View Steam profile', icon: 'user-round', onSelect: () => openExternal(`https://steamcommunity.com/profiles/${p.steamid}`) }] });
+      sections.push({ label: 'Web API key', items: [
+        { label: p.hasKey ? 'Replace your key…' : 'Add your key…', icon: 'log-in', onSelect: () => ACT.keydlg() },
+        ...(p.hasKey ? [{ label: 'Remove your key', icon: 'trash-2', onSelect: ACT.rmkey }] : []),
+      ] });
+    } else if (!inTauri()) sections.push({ label: 'Sign-in needs the desktop app', items: [{ label: 'Run npm run app', icon: 'log-in', disabled: true }] });
+    else if (acct.status === 'signing') sections.push({ label: 'Waiting for Steam in your browser…', items: [{ label: 'Cancel sign-in', icon: 'x', onSelect: () => cancelSignIn() }] });
+    else sections.push({ items: [{ label: 'Sign in with Steam', icon: 'log-in', onSelect: ACT.signin }] });
+    if (acct.lastError && !signedIn()) sections.push({ label: 'Last sign-in error', items: [{ label: acct.lastError.slice(0, 160), icon: 'circle-help', disabled: true }] });
     sections.push({ label: 'Opens on the web', items: [
       web('Account details', 'user-round', 'https://store.steampowered.com/account/'),
       web('Purchase history', 'history', 'https://store.steampowered.com/account/history/'),
@@ -144,22 +153,27 @@ const ACT = {
     if (signedIn()) sections.push({ items: [{ label: 'Sign out', icon: 'log-out', danger: true, onSelect: ACT.signout }] });
     openPop(E.Menu({ sections, onSelect: closePop, onClose: closePop }), el);
   },
-  /* Steam's own login page opens in a separate window; the password never touches this UI. */
+  /* Steam's own login page opens in the person's browser; the password never touches this app. */
   signin: async () => {
     if (!inTauri()) { toast('Sign-in needs the desktop app', 'Run it with npm run app.'); return; }
     if (acct.status === 'signing') return;
-    toast('Steam sign-in opened', 'Finish signing in in the new window.');
-    try { await signIn(); renderAccount(); toast('Signed in', acct.profile.name + (acct.profile.persisted ? '' : ' · for this session only')); }
-    catch (e) { renderAccount(); toast('Couldn’t sign in', String((e && e.message) || e)); }
+    acct.status = 'signing';
+    toast('Steam sign-in opened', 'Finish signing in on Steam’s page in your browser.');
+    try {
+      await signIn(); acct.lastError = ''; renderAccount();
+      if (needsKey()) { toast('Signed in', 'One more step: add your Steam Web API key to see your games.'); keyDialog(); }
+      else toast('Signed in', acct.profile.name + (acct.profile.persisted ? '' : ' · for this session only'));
+    } catch (e) { acct.lastError = fail(e).message; renderAccount(); toast('Couldn’t sign in', acct.lastError); }
     render();
   },
-  signout: async () => { await signOut(); renderAccount(); S.game = null; S.shown = 60; render(); toast('Signed out', 'Back to the starter library.'); },
+  keydlg: () => keyDialog(),
+  rmkey: async () => {
+    try { await removeKey(); renderAccount(); S.game = null; render(); toast('Key removed', 'Your games are hidden until you add a key again.'); }
+    catch (e) { toast('Couldn’t remove the key', fail(e).message); }
+  },
+  signout: async () => { await signOut(); renderAccount(); S.game = null; S.shown = 60; render(); toast('Signed out', 'Your Steam ID and key are removed from this device. Back to the starter library.'); },
   showmore: () => { S.shown = (S.shown || 60) + 60; render({ keepScroll: true }); },
-  retryowned: async () => {
-    if (/expired/i.test(String(acct.ownedFailed))) { await signOut(); renderAccount(); toast('Signed out', 'Your Steam session expired. Sign in again from the account button.'); }
-    else acct.ownedFailed = false;
-    render();
-  },
+  retryowned: () => { retryOwned(); render(); },
   notes: (a, el) => {
     const n = document.createElement('div'); n.className = 'card notes';
     n.innerHTML = `<div class="hd"><span class="t3">Notifications</span></div><div class="none"><div class="t3">You’re all caught up</div><div class="cap" style="margin-top:4px">Update and download alerts will show here.</div></div>`;
@@ -167,6 +181,40 @@ const ACT = {
   },
   toast: k => toast(k, ''),
 };
+
+/* The person's own Web API key goes in this field and nowhere else in the UI. Rust checks it with Steam, keeps it in
+ * the OS credential store, and never sends it back. */
+let keyDlg = null;
+function closeKeyDialog() { if (keyDlg) { keyDlg.querySelector('input').value = ''; keyDlg.close(); keyDlg.remove(); keyDlg = null; } }
+function keyDialog() {
+  closePop(); closeKeyDialog();
+  const input = E.TextInput({ type: 'password', placeholder: '32 letters and digits' });
+  input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('autocapitalize', 'off'); input.setAttribute('aria-label', 'Steam Web API key');
+  const err = document.createElement('p'); err.className = 'cap key-err'; err.setAttribute('role', 'alert'); err.hidden = true;
+  const help = document.createElement('div');
+  help.innerHTML = `<p class="cap">Steam gives every account a free key. Create yours on Steam’s page (accounts with a limited status can’t; type any domain name it asks for, such as localhost), then paste it here. Piston keeps it in your system’s credential store and only ever sends it to Steam.</p>
+    <div class="actions" style="margin-top:8px">${btn('Get a key on Steam', { variant: 'ghost', act: 'open', arg: 'https://steamcommunity.com/dev/apikey' })}</div>`;
+  const dlg = document.createElement('dialog'); dlg.className = 'eg-modal key-dlg';
+  const d = E.Dialog({
+    title: acct.profile && acct.profile.hasKey ? 'Replace your Web API key' : 'Add your Steam Web API key',
+    text: 'Piston uses your own key to read your owned games and profile from Steam’s documented Web API.',
+    children: [E.FormField({ label: 'Web API key', control: input }), err, help],
+    actions: [{ label: 'Cancel', variant: 'ghost' }, { label: 'Save key', variant: 'raised' }],
+  });
+  dlg.append(d); document.body.append(dlg); keyDlg = dlg;
+  const [cancel, save] = d.querySelectorAll('.eg-dialog__foot button'), x = d.querySelector('.eg-dialog__head button');
+  const submit = async () => {
+    err.hidden = true; save.disabled = cancel.disabled = true;
+    try {
+      await saveKey(input.value); closeKeyDialog(); renderAccount(); S.game = null; render();
+      toast('Key saved', 'Checked with Steam. Loading your library.');
+    } catch (e) { err.textContent = fail(e).message; err.hidden = false; save.disabled = cancel.disabled = false; input.focus(); input.select(); }
+  };
+  save.addEventListener('click', submit); cancel.addEventListener('click', closeKeyDialog); x.addEventListener('click', closeKeyDialog);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+  dlg.addEventListener('cancel', e => { e.preventDefault(); closeKeyDialog(); });
+  dlg.showModal(); input.focus();
+}
 
 /* the header avatar follows the account */
 function renderAccount() { const b = $('.me-btn'); if (b) b.innerHTML = profileAvatar(acct.profile); }

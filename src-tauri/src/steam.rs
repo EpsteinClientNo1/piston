@@ -35,27 +35,49 @@ impl SteamClient {
         Self { http, gate: Semaphore::new(4) }
     }
 
-    /// `cookie` is a `steamLoginSecure` value for the few calls that need a signed-in session. Errors are built without
-    /// the request URL, because the URL can carry an access token.
-    async fn request(&self, url: &str, cookie: Option<&str>) -> Result<reqwest::Response, String> {
-        let _permit = self.gate.acquire().await.map_err(|e| e.to_string())?;
-        let mut req = self.http.get(url);
-        if let Some(c) = cookie {
-            req = req.header("Cookie", format!("steamLoginSecure={c}"));
-        }
-        let res = req.send().await.map_err(|e| e.without_url().to_string())?;
+    /// GET a URL. Errors are built without the request URL, because the URL can carry a Web API key.
+    async fn request(&self, url: &str) -> Result<reqwest::Response, Fetch> {
+        let _permit = self.gate.acquire().await.map_err(|e| Fetch::Net(e.to_string()))?;
+        let res = self.http.get(url).send().await.map_err(|e| Fetch::Net(e.without_url().to_string()))?;
         if !res.status().is_success() {
-            return Err(format!("steam answered {}", res.status()));
+            return Err(Fetch::Status(res.status().as_u16()));
         }
         Ok(res)
     }
 
-    pub async fn get_json(&self, url: &str, cookie: Option<&str>) -> Result<Value, String> {
-        self.request(url, cookie).await?.json::<Value>().await.map_err(|e| e.without_url().to_string())
+    /// Like `get_json`, but keeps the HTTP status apart from network failures so callers can react to a 403.
+    pub async fn fetch_json(&self, url: &str) -> Result<Value, Fetch> {
+        self.request(url).await?.json::<Value>().await.map_err(|e| Fetch::Net(e.without_url().to_string()))
     }
 
-    pub async fn get_text(&self, url: &str, cookie: Option<&str>) -> Result<String, String> {
-        self.request(url, cookie).await?.text().await.map_err(|e| e.without_url().to_string())
+    pub async fn get_json(&self, url: &str) -> Result<Value, String> {
+        self.fetch_json(url).await.map_err(|e| e.to_string())
+    }
+
+    /// POST a form (used to ask Steam to verify an OpenID assertion). Returns the response body.
+    pub async fn post_form(&self, url: &str, form: &[(String, String)]) -> Result<String, Fetch> {
+        let _permit = self.gate.acquire().await.map_err(|e| Fetch::Net(e.to_string()))?;
+        let res = self.http.post(url).form(form).send().await.map_err(|e| Fetch::Net(e.without_url().to_string()))?;
+        if !res.status().is_success() {
+            return Err(Fetch::Status(res.status().as_u16()));
+        }
+        res.text().await.map_err(|e| Fetch::Net(e.without_url().to_string()))
+    }
+}
+
+/// Why a request failed: Steam answered with a status, or it never got that far.
+#[derive(Debug, PartialEq)]
+pub enum Fetch {
+    Status(u16),
+    Net(String),
+}
+
+impl std::fmt::Display for Fetch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Fetch::Status(c) => write!(f, "steam answered {c}"),
+            Fetch::Net(e) => write!(f, "{e}"),
+        }
     }
 }
 
@@ -88,7 +110,7 @@ async fn cached(
     if let Some(v) = path.as_ref().and_then(|p| read_cache(p, Some(ttl))) {
         return Ok(v);
     }
-    match client.get_json(url, None).await {
+    match client.get_json(url).await {
         Ok(v) if accept(&v) => {
             if let Some(p) = &path {
                 let _ = tokio::fs::write(p, v.to_string()).await;

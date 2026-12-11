@@ -41,7 +41,7 @@ tests/smoke.mjs        browser smoke test with the IPC replaced by recorded Stea
 
 - Names, art, prices, requirements and news come from Steam's public store endpoints, fetched by Rust (`steam_app_details`, `steam_featured`, `steam_news`) and cached under the OS cache directory. Art loads from Steam's CDN. No credentials are used anywhere.
 - Without a sign-in the library is a local list that starts from twelve public games, and no playtime, achievements earned, cloud saves or install state is shown, because none of it is known.
-- With a Steam web sign-in (account button, top right) the library is the person's real owned games, with Steam's own playtime and last-played times. See [Sign-in](#sign-in).
+- With a Steam sign-in and the person's own Web API key (account button, top right) the library is their real owned games, with Steam's own playtime and last-played times. See [Sign-in](#sign-in).
 - Play, install and community links hand off to Steam (`steam://rungameid/<id>`) or the web. Piston has no accounts, purchases, wallet or downloads of its own.
 - Downloads is built to the prototype layout and shows an empty state. `data/downloads.js` is where Steam's local download state (`steamapps/appmanifest_*.acf`) would plug in.
 - The prototype's friends chat and "What's new" feed used invented people and posts, so they are not ported. The per-game "What's new" tab uses Steam's real news feed.
@@ -49,13 +49,17 @@ tests/smoke.mjs        browser smoke test with the IPC replaced by recorded Stea
 
 ## Sign-in
 
-Piston never sees a password. "Sign in with Steam" opens Steam's own login page (`https://store.steampowered.com/login/`) in a separate window that has no access to the app's IPC and can only navigate within `steampowered.com` and `steamcommunity.com`. When Steam sets its `steamLoginSecure` cookie, Rust reads it from that window and closes the window (`src-tauri/src/account.rs`).
+Two steps, both on documented Steam interfaces. Piston never sees a password.
 
-- **Stored:** the `steamLoginSecure` cookie value, in the OS credential store (Keychain, Credential Manager or Secret Service) under service `dev.piston.client`. If there is no credential store the session is kept in memory only and ends when the app closes. Nothing is written to a file, log or error message; reqwest errors are built without the request URL because it can carry a token.
-- **Sent to the UI:** only the public profile (Steam ID, display name, avatar URL) and the owned-games list. The cookie and tokens never leave Rust.
-- **Sent to Steam:** the cookie goes to `store.steampowered.com` once per library load to obtain a short-lived web API token, which goes to `api.steampowered.com` (`GetOwnedGames`). Profile name and avatar come from the public `steamcommunity.com/profiles/<id>/?xml=1`.
-- **Sign out** deletes the stored cookie and the Steam cookies in the app's web view.
-- **Limits:** the cookie's token expires; when it does, the library says so and asks the person to sign in again. Silent renewal is not built.
+1. **Steam OpenID** (`src-tauri/src/openid.rs`). "Sign in with Steam" opens Steam's own login page (`steamcommunity.com/openid/login`) in the person's normal browser. Steam sends the browser back to a one-shot listener on `127.0.0.1` (random port, closed after the first valid return). Piston checks the reply is signed for this attempt, asks Steam to confirm it (`check_authentication`), and takes the SteamID. That is all OpenID returns: no token, no cookie.
+2. **The person's own Web API key** (`webapi.rs`). Steam's Web API Terms do not allow shipping one shared key in an app, so each person pastes their own free key (steamcommunity.com/dev/apikey) into a dialog. Rust checks it against `GetPlayerSummaries`, and keeps it only if Steam accepts it. With it, Piston reads the name and avatar (`GetPlayerSummaries`) and the library (`GetOwnedGames`).
+
+- **Stored:** the SteamID and the key, in the OS credential store (Credential Manager, Keychain or Secret Service) under service `dev.piston.client`. With no credential store they are kept in memory only and end when the app closes. Nothing is written to a file, log or error message; request errors are built without the URL because the URL carries the key.
+- **Sent to the UI:** the public profile, whether a key is saved (yes or no) and the owned-games list. The key never leaves Rust.
+- **Sent to Steam:** the key goes only to `api.steampowered.com`. The OpenID check goes to `steamcommunity.com`.
+- **Private game details:** when Steam won't share the list (Game details not Public for the account the key belongs to), the library says so and links to Steam's privacy settings. It does not show an empty library.
+- **Sign out** removes the SteamID and the key from memory and the credential store. "Remove your key" in the account menu removes only the key.
+- **Removed:** the earlier cookie-based sign-in (reading `steamLoginSecure`, the undocumented web token). Its old credential-store entry is deleted on first start.
 
 ## Checks
 

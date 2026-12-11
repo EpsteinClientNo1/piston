@@ -1,5 +1,7 @@
 mod account;
+mod openid;
 mod steam;
+mod webapi;
 
 pub fn run() {
     tauri::Builder::default()
@@ -12,6 +14,9 @@ pub fn run() {
             steam::steam_news,
             account::steam_session,
             account::steam_sign_in,
+            account::steam_cancel_sign_in,
+            account::steam_save_api_key,
+            account::steam_remove_api_key,
             account::steam_sign_out,
             account::steam_owned_games,
         ])
