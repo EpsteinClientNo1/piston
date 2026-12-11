@@ -1,5 +1,6 @@
 import { S } from '../state.js';
-import { esc, nf, safeUrl, dateLabel } from '../lib/util.js';
+import { esc, nf, dateLabel } from '../lib/util.js';
+import { chain, pick } from '../data/art.js';
 import { ic, btn, bar } from '../ui/kit.js';
 import { store } from '../data/store/source.js';
 import { LINKS } from '../data/store/links.js';
@@ -71,7 +72,8 @@ export function storeGame(id) {
   const s = store.getApp(id);
   if (!s) return `<div class="page"><div class="head"><button class="link" type="button" data-act="back">${ic('ArrowLeft01Icon', 14)} Back</button></div><div class="card empty-card"><div class="t3">Loading…</div><div class="cap">Looking this game up.</div></div></div>`;
   const g = gm(id), name = esc(s.name), own = has(id);
-  const sty = `background-image:${[s.hero, s.header].map(safeUrl).filter(Boolean).map(u => `url('${u}')`).join(',')}`;
+  const heroUrl = pick(chain(id, 'hero')), headUrl = pick(chain(id, 'wide'));
+  const sty = heroUrl ? `background-image:url('${heroUrl}')` : '';
   const buy = `<section class="card buy" data-spec="Purchase box · package name and price come from Store packages, pricing and release dates">
     <div class="buy-t"><h2 class="t2">${own ? 'In your library' : 'See ' + name + ' on Steam'}</h2><span class="cap">${own ? 'Added on this device' : 'Price, description and screenshots are on Steam’s page'}</span></div>
     <div class="buy-r"><div class="actions">${own
@@ -80,12 +82,12 @@ export function storeGame(id) {
   const media = `<div class="media"><div class="mview"><div class="mscroll" aria-label="Art from Steam"><div class="slide" style="${sty}" data-spec="Library hero · art from Steam’s CDN"><button class="playbig" type="button" data-act="open" data-arg="${esc(LINKS.app(id))}" aria-label="See screenshots and the trailer on Steam">${ic('ArrowUpRight01Icon', 26)}</button><span class="slide-tag">Screenshots and trailer · open on Steam</span></div></div></div></div>`;
   const link = (href, label) => `<button class="eg-btn eg-btn--ghost" type="button" data-act="open" data-arg="${esc(href)}"><span class="eg-label">${label}</span>${ic('ArrowUpRight01Icon', 14)}</button>`;
   const side = `<aside class="scol">
-    <div class="hcap" style="background-image:url('${safeUrl(s.header)}')" role="img" aria-label="${name} header capsule" data-spec="Header capsule · 920 × 430"></div>
+    <div class="hcap" style="${headUrl ? `background-image:url('${headUrl}')` : ''}" role="img" aria-label="${name} header capsule" data-spec="Header capsule · 920 × 430"></div>
     <dl class="kv" data-spec="Facts Steam documents for apps like Piston"><dt>Steam app id</dt><dd>${s.app}</dd></dl>
     <div class="links" data-spec="Links · Steam store page, Steam app, community hub">${link(LINKS.app(id), 'View on Steam')}${link(LINKS.client(id), 'Open in the Steam app')}${link(LINKS.hub(id), 'Community hub')}${link(LINKS.wishlist, 'Your wishlist on Steam')}</div>
   </aside>`;
   const specPanel = `<section class="card pad specpanel"><h2 class="t2">Steamworks asset and text specs</h2><p class="cap" style="margin:4px 0 12px">Sizes from the Steamworks documentation. The labels on this page show where each one appears.</p><div class="tscroll"><table class="ltable stbl"><thead><tr><th>Asset</th><th>Size</th><th>Needed</th><th>Where it appears</th></tr></thead><tbody>${SPEC.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
-  return `<div class="spage">${s.hero ? `<div class="sbg" style="background-image:url('${safeUrl(s.hero)}'),url('${safeUrl(s.header)}')" data-spec="Page background · 1438 × 810 · optional"></div>` : ''}
+  return `<div class="spage">${heroUrl ? `<div class="sbg" style="background-image:url('${heroUrl}')" data-spec="Page background · 1438 × 810 · optional"></div>` : ''}
   <div class="page">
     <div class="head" style="margin-bottom:6px"><button class="link" type="button" data-act="back">${ic('ArrowLeft01Icon', 14)} Back</button><span class="cap">Store</span><span class="grow"></span>${btn('Asset specs', { variant: S.spec ? 'primary' : 'raised', icon: 'InformationCircleIcon', act: 'spec' })}</div>
     <h1 class="t1" style="font-size:30px;margin:6px 0 18px">${name}</h1>

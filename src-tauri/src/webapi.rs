@@ -93,6 +93,8 @@ pub fn parse_owned(v: &Value) -> Result<Vec<Value>, ApiError> {
                     "name": g["name"].as_str().unwrap_or_default(),
                     "playtime_forever": g["playtime_forever"].as_u64().unwrap_or(0),
                     "rtime_last_played": g["rtime_last_played"].as_u64().unwrap_or(0),
+                    /* the hash of the small app icon, kept only when it looks like one (40 hex digits) */
+                    "img_icon_url": g["img_icon_url"].as_str().filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())).unwrap_or_default(),
                     /* Steam leaves these out when they are zero */
                     "playtime_2weeks": g["playtime_2weeks"].as_u64().unwrap_or(0),
                     "playtime_windows_forever": g["playtime_windows_forever"].as_u64().unwrap_or(0),
@@ -170,8 +172,13 @@ mod tests {
         assert_eq!(g[0]["playtime_deck_forever"], 400);
         /* absent fields are zero, not missing */
         assert_eq!(g[2]["playtime_2weeks"], 0);
-        /* only the fields the UI uses are passed on */
-        assert!(g[0].get("img_icon_url").is_none());
+        /* only the fields the UI uses are passed on, and an icon hash only when it is 40 hex digits ("abc" is not) */
+        assert_eq!(g[0]["img_icon_url"], "");
+        assert!(g[0].get("has_community_visible_stats").is_none());
+        let with_icon = json!({"response":{"games":[{"appid":7,"name":"X","img_icon_url":"0123456789abcdef0123456789ABCDEF01234567"},{"appid":8,"name":"Y","img_icon_url":"../../evil"}]}});
+        let g = parse_owned(&with_icon).unwrap();
+        assert_eq!(g[0]["img_icon_url"], "0123456789abcdef0123456789ABCDEF01234567");
+        assert_eq!(g[1]["img_icon_url"], "");
     }
 
     #[test]
