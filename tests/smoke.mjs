@@ -230,9 +230,9 @@ check('News is in the main navigation', await page.locator('#nav [data-arg=news]
 {
   const cards = await page.locator('.feed .post').count();
   check('the feed lists posts from several games', cards >= 8 && cards <= 40);
-  check('the newest post across all games is first', /Stardew festival event/.test(await page.locator('.feed .post').first().innerText()));
-  check('each post names its game and date', /Stardew Valley/.test(await page.locator('.feed .post').first().innerText()) && (await page.locator('.feed .post .cap').allInnerTexts()).every(t => / · /.test(t)));
-  check('the feed asks for news once per game, no more', await page.evaluate(() => { const ids = window.__calls.filter(c => c[0] === 'steam_news' && c[1].count === 8).map(c => c[1].appid); return new Set(ids).size === ids.length && ids.length === 8; }));
+  check('the newest post across all games is first', /Review round-up/.test(await page.locator('.feed .post').first().innerText()));
+  check('each post names its game and date', /Stardew Valley/.test(await page.locator('.feed .post', { hasText: 'Stardew festival event' }).innerText()) && (await page.locator('.feed .post .cap').allInnerTexts()).every(t => / · /.test(t)));
+  check('the feed asks for news once per game, no more', await page.evaluate(() => { const ids = window.__calls.filter(c => c[0] === 'steam_news' && c[1].count === 24).map(c => c[1].appid); return new Set(ids).size === ids.length && ids.length === 8; }));
   check('the sidebar lists the games being followed', (await page.locator('#side .row').count()) === 8);
   await page.screenshot({ path: `${out}/16-news.png` });
   await page.locator('.libbar').getByRole('tab', { name: 'Patch notes', exact: true }).click(); await settle();

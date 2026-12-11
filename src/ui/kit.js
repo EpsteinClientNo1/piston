@@ -1,6 +1,6 @@
 /* Small HTML builders shared by every view. They return strings; the shell owns the DOM. */
 import { HGI } from './icons.js';
-import { esc, money } from '../lib/util.js';
+import { esc, money, safeUrl } from '../lib/util.js';
 import { chain, pick } from '../data/art.js';
 
 export const ic = (n, s = 16) => `<svg class="eg-icon" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" aria-hidden="true">${HGI[n] || ''}</svg>`;
