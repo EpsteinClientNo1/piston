@@ -123,10 +123,11 @@ pub(crate) async fn cached(
     }
 }
 
-/// Recent news items for one app, from Steam's public news endpoint.
+/// Recent news items for one app, from Steam's public news endpoint. The endpoint has no language option and returns
+/// every feed in whatever language it was written, so the frontend asks for extra items and keeps the readable ones.
 #[tauri::command]
 pub async fn steam_news(app: AppHandle, client: State<'_, SteamClient>, appid: u32, count: u8) -> Result<Value, String> {
-    let count = count.clamp(1, 20);
+    let count = count.clamp(1, 30);
     let url = format!(
         "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid={appid}&count={count}&maxlength=0&format=json"
     );

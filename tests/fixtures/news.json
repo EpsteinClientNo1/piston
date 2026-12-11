@@ -1,4 +1,67 @@
 [
-  { "gid": "1", "title": "Patch 1.38 notes", "url": "https://store.steampowered.com/news/app/1145360/view/1", "is_external_url": false, "author": "dev", "contents": "[p]Fixes for [b]crashes[/b] on startup and a balance pass on boons.[/p]", "feedlabel": "Community Announcements", "date": 1796000000, "feedname": "steam_community_announcements", "feed_type": 1, "appid": 1145360 },
-  { "gid": "2", "title": "Studio news", "url": "https://store.steampowered.com/news/app/1145360/view/2", "is_external_url": false, "author": "dev", "contents": "A short hand-written test item. The real feed is api.steampowered.com ISteamNews GetNewsForApp, which this sandbox cannot reach.", "feedlabel": "Community Announcements", "date": 1795000000, "feedname": "steam_community_announcements", "feed_type": 1, "appid": 1145360 }
+  {
+    "gid": "1",
+    "title": "Patch 1.38 notes",
+    "url": "https://store.steampowered.com/news/app/1145360/view/1",
+    "is_external_url": false,
+    "author": "dev",
+    "contents": "[p]Fixes for [b]crashes[/b] on startup and a balance pass on boons.[/p]",
+    "feedlabel": "Community Announcements",
+    "date": 1796000000,
+    "feedname": "steam_community_announcements",
+    "feed_type": 1,
+    "appid": 1145360
+  },
+  {
+    "gid": "2",
+    "title": "Studio news",
+    "url": "https://store.steampowered.com/news/app/1145360/view/2",
+    "is_external_url": false,
+    "author": "dev",
+    "contents": "A short hand-written test item. The real feed is api.steampowered.com ISteamNews GetNewsForApp, which this sandbox cannot reach.",
+    "feedlabel": "Community Announcements",
+    "date": 1795000000,
+    "feedname": "steam_community_announcements",
+    "feed_type": 1,
+    "appid": 1145360
+  },
+  {
+    "gid": "3",
+    "title": "Обновление 1.39: исправления ошибок",
+    "url": "https://store.steampowered.com/news/app/1145360/view/3",
+    "is_external_url": false,
+    "author": "dev",
+    "contents": "Исправлены вылеты при запуске и сбалансированы способности.",
+    "feedlabel": "Community Announcements",
+    "date": 1797000000,
+    "feedname": "steam_community_announcements",
+    "feed_type": 1,
+    "appid": 1145360
+  },
+  {
+    "gid": "4",
+    "title": "Обзор игры от российского издания",
+    "url": "https://example.com/review",
+    "is_external_url": true,
+    "author": "press",
+    "contents": "Подробный обзор с оценкой и впечатлениями от игры.",
+    "feedlabel": "PC Gamer RU",
+    "date": 1798000000,
+    "feedname": "pcgamer_ru",
+    "feed_type": 0,
+    "appid": 1145360
+  },
+  {
+    "gid": "5",
+    "title": "Review round-up",
+    "url": "https://example.com/roundup",
+    "is_external_url": true,
+    "author": "press",
+    "contents": "An English third-party article about the game.",
+    "feedlabel": "Press",
+    "date": 1798500000,
+    "feedname": "press_en",
+    "feed_type": 0,
+    "appid": 1145360
+  }
 ]
