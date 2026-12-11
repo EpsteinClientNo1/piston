@@ -2,9 +2,11 @@
  *
  *   npm run check:endpoints
  *
- * Two rules. BANNED strings (undocumented store endpoints, cookie-token sign-in) may not appear anywhere in shipped
+ * Three rules. BANNED strings (undocumented store endpoints, cookie-token sign-in) may not appear anywhere in shipped
  * code. Every `Interface/Method/vN` that does appear in the JS or Rust must be on ALLOWED_METHODS below, which holds
- * only methods with a Steamworks Web API page.
+ * only methods with a Steamworks Web API page. The one exception is "plus" mode (see PLUS_FILES): the person can switch
+ * on prices, featured rows and store page details from two undocumented store endpoints, and the code for that may live
+ * only in those files and may use only those two endpoints. Nothing else may import it except the source selector.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
@@ -12,6 +14,13 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCAN = ['src', 'src-tauri/src', 'src-tauri/capabilities', 'src-tauri/tauri.conf.json', 'vite.config.js', 'index.html'];
+/* Plus mode: the only files allowed to name the two undocumented store endpoints below. Every other rule (cookies,
+ * the other store paths, unlisted Web API methods) still applies to them. */
+const PLUS_FILES = new Set(['src-tauri/src/plus.rs', 'src/data/store/plus.js', 'src/data/store/plus-parse.js', 'src/data/store/plus-consent.js']);
+const PLUS_OK = /store\.steampowered\.com\/api\/(appdetails|featuredcategories)|appdetails|featuredcategories/gi;
+/* Who may import plus code: the selector, and nobody else. strict.js in particular must never reach it. */
+const PLUS_IMPORTERS = new Set(['src/data/store/source.js']);
+const PLUS_IMPORT = /from\s+['"][^'"]*\/(plus|plus-parse|plus-consent)\.js['"]|from\s+['"]\.\/(plus|plus-parse|plus-consent)\.js['"]/;
 const SKIP = new Set(['vendor', 'node_modules', 'target', 'dist', 'gen']);
 
 const BANNED = [
@@ -51,16 +60,20 @@ function* files(p) {
   for (const e of readdirSync(abs)) if (!SKIP.has(e)) yield* files(join(p, e));
 }
 
-const hits = { BANNED: [], UNLISTED: [] };
+const hits = { BANNED: [], UNLISTED: [], PLUS: [] };
 const CODE = /\.(js|mjs|rs)$/;
 for (const p of SCAN) for (const f of files(p)) {
   if (!/\.(js|mjs|rs|json|html)$/.test(f)) continue;
+  const rel = relative(root, f).split('\\').join('/'), plus = PLUS_FILES.has(rel);
   readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-    for (const [re, why] of BANNED) if (re.test(line)) hits.BANNED.push(`${relative(root, f)}:${i + 1}  ${why}`);
+    /* in a plus file the two endpoints are removed from the line first, so everything else on it is still checked */
+    const seen = plus ? line.replace(PLUS_OK, '') : line;
+    for (const [re, why] of BANNED) if (re.test(seen)) hits.BANNED.push(`${rel}:${i + 1}  ${why}`);
+    if (CODE.test(f) && !plus && !PLUS_IMPORTERS.has(rel) && PLUS_IMPORT.test(line)) hits.PLUS.push(`${rel}:${i + 1}  imports plus mode code, which only src/data/store/source.js may do`);
     if (CODE.test(f)) for (const m of line.matchAll(METHOD)) if (!ALLOWED_METHODS.has(m[0])) hits.UNLISTED.push(`${relative(root, f)}:${i + 1}  ${m[0]} is not on the list of documented methods`);
   });
 }
 
-const bad = [...hits.BANNED, ...hits.UNLISTED];
+const bad = [...hits.BANNED, ...hits.UNLISTED, ...hits.PLUS];
 if (bad.length) { console.error(`undocumented Steam endpoints in shipped code:\n  ${[...new Set(bad)].join('\n  ')}`); process.exit(1); }
-console.log(`ok: no undocumented Steam endpoint in shipped code (${ALLOWED_METHODS.size} documented methods allowed)`);
+console.log(`ok: no undocumented Steam endpoint outside plus mode (${ALLOWED_METHODS.size} documented methods allowed, plus files: ${[...PLUS_FILES].length})`);

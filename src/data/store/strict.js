@@ -58,7 +58,7 @@ const names = new Map(STARTER);
 const nameOf = id => (ownedEntry(id) && ownedEntry(id).name) || names.get(+id) || '';
 
 /* ---------- loaders: cache, one request in flight per key, failures remembered until retry() ---------- */
-function loader(fetch, store = x => x) {
+export function loader(fetch, store = x => x) {
   const ok = new Map(), bad = new Set(), wait = new Map();
   return {
     get: k => (ok.has(+k) ? ok.get(+k) : null),
@@ -149,10 +149,16 @@ async function search(q, limit = 24) {
   return { status: r.status || 'ready', results, stale: mine !== searchSeq };
 }
 
+/* a name another source learned (plus mode reads one off a store page or a featured row); the library's own name still wins */
+function learnName(id, name) {
+  id = +id; name = String(name || '').trim();
+  if (id > 0 && name && !names.has(id)) { names.set(id, name); bump(); }
+}
+
 export const strict = {
   id: 'strict',
   caps: { catalogue: true, shelves: false, prices: false, media: false, description: false },
-  search, getApp, loadApp, loadApps,
+  search, getApp, loadApp, loadApps, learnName,
   appFailed: () => false,
   getNews: id => newsL.get(id), loadNews: (id, count = 8) => newsL.load(id, count), newsFailed: id => newsL.failed(id),
   getReviews: id => reviewsL.get(id), loadReviews: id => reviewsL.load(id), reviewsFailed: id => reviewsL.failed(id),
