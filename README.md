@@ -63,7 +63,9 @@ tests/smoke.mjs        browser smoke test with the IPC replaced by recorded Stea
 - The Steam bridge (`src-tauri/src/bridge`) is read only. It finds Steam (Windows registry and default folders, macOS and Linux default folders including Flatpak and Snap), reads `libraryfolders.vdf` and every `appmanifest_*.acf`, and polls those files for changes (every second while something downloads, every three seconds otherwise). That feeds the installed marks on tiles, the Installed set, the details on game pages and the Downloads page. It also looks at the process list to see whether Steam is running.
 - It never writes, patches or injects into anything of Steam's or a game's, and uses no private protocol. Installing and uninstalling open `steam://install/<id>` and `steam://uninstall/<id>`, so Steam shows its own dialogs. Pause, resume and reorder stay in Steam.
 - Steam does not document the manifest format. The `StateFlags` bit meanings follow the community-documented `EAppState` values and are covered by fixtures in `src-tauri/src/bridge/fixtures`, not by a contract with Valve.
-- The prototype's friends chat and "What's new" feed used invented people and posts, so they are not ported. The per-game "What's new" tab uses Steam's real news feed.
+- The prototype's friends chat and "What's new" feed used invented people and posts, so they are not ported. The per-game "What's new" tab and the **News** page use Steam's real news feed.
+- **News** merges the latest posts of the games you played most recently (up to 8 games, 4 posts each, 40 in all) from `ISteamNews/GetNewsForApp/v2`, through the same per-game cache as the game page. Signed out it uses the starter library.
+- **Friends** (right sidebar) needs the sign-in, your own Web API key and a public Friends List on your account. `src-tauri/src/friends.rs` calls `ISteamUser/GetFriendList/v1` (list kept in memory for 10 minutes) and `ISteamUser/GetPlayerSummaries/v2` (presence, up to 100 SteamIDs a request) once a minute while the window is visible. Nothing about a friend is saved to disk, and a friend opens their Steam profile in the browser. Piston does not chat; messaging is Steam's.
 - The "Asset specs" button on a store page toggles the Steamworks size labels from the prototype.
 
 ## Store data
@@ -75,6 +77,8 @@ The store is the plan's strict variant (milestone 6): only data a Steamworks pag
 | Name search over all games | `IStoreService/GetAppList/v1` (paged, games only, cached 24 h) | the person's own Web API key | partner.steamgames.com/doc/webapi/IStoreService |
 | News | `ISteamNews/GetNewsForApp/v2` | none | partner.steamgames.com/doc/webapi/ISteamNews |
 | Review score and helpful reviews | `IUserReviewsService/GetAppReviews/v1` | none | partner.steamgames.com/doc/webapi/IUserReviewsService |
+| Friends list | `ISteamUser/GetFriendList/v1` | the person's own Web API key | partner.steamgames.com/doc/webapi/ISteamUser |
+| Friend presence and avatars | `ISteamUser/GetPlayerSummaries/v2` | the person's own Web API key | partner.steamgames.com/doc/webapi/ISteamUser |
 | Players in game now | `ISteamUserStats/GetNumberOfCurrentPlayers/v1` | none | partner.steamgames.com/doc/webapi/ISteamUserStats |
 | Art | Steam's CDN, fixed library file names (`header.jpg`, `library_600x900.jpg`, `library_hero.jpg`, `logo.png`) | none | file names: Steamworks graphical assets; hosting: see below |
 | Open on Steam | `https://store.steampowered.com/app/<id>` in the browser, and Valve's `steam://store/<id>` | none | Valve developer wiki, Steam browser protocol |

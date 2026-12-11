@@ -238,7 +238,8 @@ pub async fn steam_save_api_key(acct: State<'_, Account>, client: State<'_, Stea
 
 /// Forget the key but stay signed in.
 #[tauri::command]
-pub async fn steam_remove_api_key(acct: State<'_, Account>) -> Result<Profile, ApiError> {
+pub async fn steam_remove_api_key(acct: State<'_, Account>, friends: State<'_, crate::friends::Friends>) -> Result<Profile, ApiError> {
+    friends.clear();
     let id = acct.steamid().ok_or_else(|| ApiError::new("not_signed_in", "Sign in with Steam first."))?;
     acct.held.lock().unwrap().key = None;
     forget(KEY_ENTRY);
@@ -247,7 +248,8 @@ pub async fn steam_remove_api_key(acct: State<'_, Account>) -> Result<Profile, A
 
 /// Forget the account everywhere: memory and the credential store.
 #[tauri::command]
-pub async fn steam_sign_out(acct: State<'_, Account>) -> Result<(), ApiError> {
+pub async fn steam_sign_out(acct: State<'_, Account>, friends: State<'_, crate::friends::Friends>) -> Result<(), ApiError> {
+    friends.clear();
     if let Some(c) = acct.signing.lock().unwrap().take() {
         c.notify_one();
     }
