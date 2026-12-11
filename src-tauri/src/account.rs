@@ -55,7 +55,7 @@ impl Account {
     pub fn steamid(&self) -> Option<String> {
         self.held.lock().unwrap().steamid.clone()
     }
-    fn key(&self) -> Option<String> {
+    pub(crate) fn key(&self) -> Option<String> {
         self.held.lock().unwrap().key.as_ref().map(|k| k.0.clone())
     }
     fn has_key(&self) -> bool {

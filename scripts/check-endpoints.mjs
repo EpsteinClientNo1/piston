@@ -22,6 +22,8 @@ const EXPERIMENTAL_DIRS = ['src/data/experimental/', 'src-tauri/src/experimental
 const EXPERIMENTAL_ALLOWED = [
   /* store-plus: prices, featured rows and store page details */
   /store\.steampowered\.com\/api\/(appdetails|featuredcategories)|appdetails|featuredcategories/gi,
+  /* family: the Steam Family library, from IFamilyGroupsService (undocumented), called with the person's own Web API key */
+  /IFamilyGroupsService\/(GetFamilyGroupForUser|GetSharedLibraryApps)\/v1/g,
 ];
 /* Experimental code that fetches or interprets undocumented data may be imported by the source selector only. The
  * registry (experimental/index.js, which holds no endpoint) may be imported by anyone, e.g. the Settings page. */

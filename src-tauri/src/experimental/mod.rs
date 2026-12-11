@@ -16,10 +16,11 @@ use std::{collections::HashSet, sync::Mutex};
 
 use tauri::State;
 
+pub mod family;
 pub mod store_plus;
 
 /// Every feature id Rust knows. `experimental_set` refuses anything else.
-pub const KNOWN: &[&str] = &[store_plus::ID];
+pub const KNOWN: &[&str] = &[store_plus::ID, family::ID];
 
 #[derive(Default)]
 pub struct Gate {
