@@ -25,6 +25,10 @@ npm run dev        # the UI alone in a browser at http://localhost:1420, live St
 
 In the browser, `npm run dev` skips Rust: the keyless Web API calls (news, reviews, player counts) go through a Vite proxy (`vite.config.js`), catalogue search is unavailable, links open in new tabs and `steam://` links need a protocol handler. Use `npm run app` for the real thing.
 
+## Releases and updates
+
+Releases are unsigned Windows installers built by `.github/workflows/release.yml` when a `v*` tag is pushed. In-app updates are built but stay off until an update key is added to the repository. How to cut a release, the SmartScreen warning, setting up the update key and what is untested: [docs/releasing.md](docs/releasing.md).
+
 ## Layout
 
 ```
@@ -36,6 +40,7 @@ src/
     store/             the store data interface (source.js), the strict implementation, Steam page links, starter names
     steam.js           thin names the library and downloads views import, delegating to the store source
     library.js         local library list, favourites, recents (localStorage)
+    updates.js         the account menu's update check; asks Rust, which keeps updates off unless the build has an update key
     bridge.js          what the local Steam client has on disk (installed apps, states, progress) and steam:// hand-offs
     downloads.js       the download queue, derived from the bridge
     model.js           the small "game" shape the views draw
@@ -45,6 +50,7 @@ src/
   vendor/enigma/       Enigma Quiet UI bundle from the prototype (window.EnigmaDS)
 src-tauri/
   src/steam.rs         HTTP client, disk cache and the news command
+  src/updater.rs       in-app updates: the updater plugin starts only when the build config carries a public key and endpoint
   src/store.rs         store commands: catalogue search, names, reviews, player count (store_core.rs is the pure, tested part)
   src/bridge/          the local Steam bridge: VDF/ACF parsers, Steam locator, manifest watcher, steam:// launcher
   capabilities/        which links the window may open (steam://, store, community, help)

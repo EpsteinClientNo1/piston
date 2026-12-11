@@ -5,11 +5,20 @@ mod openid;
 mod steam;
 mod store;
 mod store_core;
+mod updater;
 mod webapi;
 
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
+    let context = tauri::generate_context!();
+    /* Updates stay off, and the updater plugin is never started, unless this build's config carries a public key and an
+     * endpoint. The plugin refuses to start with a bad section, so an unset build must not register it at all. */
+    let updates_configured = updater::is_configured(context.config());
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    if updates_configured {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
+        .manage(updater::Updates::new(updates_configured))
         .manage(steam::SteamClient::new())
         .manage(account::Account::default())
         .manage(store::Catalogue::default())
@@ -36,7 +45,10 @@ pub fn run() {
             bridge::steam_bridge_status,
             bridge::steam_bridge_rescan,
             bridge::steam_bridge_open,
+            updater::update_status,
+            updater::update_check,
+            updater::update_install,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Piston");
 }

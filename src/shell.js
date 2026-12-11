@@ -4,6 +4,7 @@ import { S, go as push, back, forward, saveView } from './state.js';
 import { $, $$, inTauri } from './lib/util.js';
 import { ic, ibtn, btn, tabs, profileAvatar } from './ui/kit.js';
 import { acct, restore, signIn, cancelSignIn, saveKey, removeKey, retryOwned, signOut, signedIn, needsKey, fail } from './data/account.js';
+import { upd, loadUpdateStatus, checkForUpdate, installUpdate } from './data/updates.js';
 import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
 import { onArtChange, resetArt } from './data/art.js';
@@ -177,6 +178,7 @@ const ACT = {
       web('Purchase history', 'history', 'https://store.steampowered.com/account/history/'),
       web('Support and refunds', 'circle-help', 'https://help.steampowered.com/'),
     ] });
+    if (inTauri()) sections.push({ label: 'Piston' + (upd.current ? ' ' + upd.current : ''), items: [updateItem()] });
     if (signedIn()) sections.push({ items: [{ label: 'Sign out', icon: 'log-out', danger: true, onSelect: ACT.signout }] });
     openPop(E.Menu({ sections, onSelect: closePop, onClose: closePop }), el);
   },
@@ -192,6 +194,21 @@ const ACT = {
       else toast('Signed in', acct.profile.name + (acct.profile.persisted ? '' : ' · for this session only'));
     } catch (e) { acct.lastError = fail(e).message; renderAccount(); toast('Couldn’t sign in', acct.lastError); }
     render();
+  },
+  /* nothing is fetched until this is chosen; a build without an updater key never gets past the first line */
+  update: async () => {
+    if (upd.phase === 'off' || upd.phase === 'checking' || upd.phase === 'installing') return;
+    if (upd.phase === 'available') {
+      toast('Downloading Piston ' + upd.version, 'Piston checks the download’s signature, installs it and restarts.', 8000);
+      const r = await installUpdate();
+      if (r.phase === 'error') toast('The update was not installed', r.error, 8000);
+      return;
+    }
+    toast('Checking for updates', '');
+    const r = await checkForUpdate();
+    if (r.phase === 'available') toast('Piston ' + r.version + ' is available', 'Open the account menu and choose Install and restart.', 6000);
+    else if (r.phase === 'current') toast('Piston is up to date', 'Version ' + r.current + '.');
+    else if (r.phase === 'error') toast('Couldn’t check for updates', r.error, 6000);
   },
   keydlg: () => keyDialog(),
   rmkey: async () => {
@@ -254,6 +271,16 @@ function keyDialog() {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
   dlg.addEventListener('cancel', e => { e.preventDefault(); closeKeyDialog(); });
   dlg.showModal(); input.focus();
+}
+
+/* the account menu's updates line */
+function updateItem() {
+  const P = upd.phase;
+  if (P === 'off') return { label: 'Updates are off in this build', icon: 'circle-help', disabled: true };
+  if (P === 'checking') return { label: 'Checking for updates…', icon: 'history', disabled: true };
+  if (P === 'installing') return { label: 'Installing…', icon: 'history', disabled: true };
+  if (P === 'available') return { label: 'Install Piston ' + upd.version + ' and restart', icon: 'log-in', onSelect: ACT.update };
+  return { label: P === 'current' ? 'Up to date · check again' : 'Check for updates', icon: 'history', onSelect: ACT.update };
 }
 
 /* the header avatar follows the account */
@@ -320,5 +347,6 @@ export function boot() {
   startBridge();
   render();
   /* pick up a session saved by an earlier run */
+  loadUpdateStatus();
   if (inTauri()) restore().then(() => { renderAccount(); render(); });
 }
