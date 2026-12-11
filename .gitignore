@@ -4,3 +4,16 @@ src-tauri/target
 src-tauri/gen
 *.log
 .DS_Store
+
+# local env, editor and key material: nothing in here should ever be committed
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.p8
+*.keystore
+.idea/
+.vscode/*
+!.vscode/extensions.json
