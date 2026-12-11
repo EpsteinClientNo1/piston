@@ -205,9 +205,13 @@ await page.locator('.stage').evaluate(e => e.scrollTo(0, 900)); await page.waitF
 await page.screenshot({ path: `${out}/5b-storegame-lower.png` });
 check('the removed undocumented store commands are never called', !(await page.evaluate(() => window.__calls.some(c => /steam_app_details|steam_featured/.test(c[0])))));
 
-await page.locator('[data-act=nav][data-arg=downloads]').first().click(); await settle();
+check('Downloads is not a tab in the header', !/Downloads/.test(await page.locator('#nav').innerText()) && await page.locator('#nav [data-arg=downloads]').count() === 0);
+check('no ring with nothing downloading', !(await page.locator('#dlring').isVisible()));
+/* with nothing downloading there is no button, so reach the page the way a game's "See progress" button does */
+const toDownloads = async () => { await page.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'nav'; b.dataset.arg = 'downloads'; b.id = 'probe'; document.body.append(b); b.click(); b.remove(); }); await settle(); };
+await toDownloads();
 check('downloads shows the empty state', /Nothing downloading/.test(await page.locator('.stage').innerText()));
-check('download pill hidden with nothing active', !(await page.locator('#dlpill').isVisible()));
+check('the ring stays hidden on the empty Downloads page', !(await page.locator('#dlring').isVisible()));
 await page.screenshot({ path: `${out}/6-downloads.png` });
 
 await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
@@ -407,19 +411,25 @@ await push(null, `const h = app(1145360); Object.assign(h, { status: 'working', 
   const s = app(413150); Object.assign(s, { status: 'paused', bytesToDownload: 800e6, bytesDownloaded: 400e6, fraction: 0.5 });
   b.apps.push({ ...h, appid: 1245620, name: 'ELDEN RING', status: 'pending', phase: null, fullyInstalled: false, bytesToDownload: 50e9, bytesDownloaded: 0, fraction: 0 });`);
 await settle(); await page.waitForTimeout(300);
-check('header pill shows the active download', await page.locator('#dlpill').isVisible() && /Hades/.test(await page.locator('#dlpill').innerText()) && /25/.test(await page.locator('#dlpill .js-pct').innerText()));
+const ringBox = await page.locator('#dlring').boundingBox(), notesBox = await page.locator('.notif').boundingBox(), friendsBox = await page.locator('.tb-r [data-act=friends]').boundingBox();
+check('the ring sits between notifications and friends', await page.locator('#dlring').isVisible() && ringBox.x >= notesBox.x + notesBox.width - 1 && ringBox.x + ringBox.width <= friendsBox.x + 1);
+check('the ring shows only the percentage', (await page.locator('#dlring').innerText()).replace(/\s/g, '') === '25%' && !/Hades/.test(await page.locator('#dlring').innerText()) && (await page.locator('#dlring').evaluate(e => getComputedStyle(e.querySelector('.val')).strokeDashoffset)) !== '0px');
+check('the ring arc matches the percentage', await page.locator('#dlring').evaluate(e => e.style.getPropertyValue('--p')) === '25');
+await page.locator('#dlring').screenshot({ path: `${out}/13a-ring.png` });
 check('tile shows download percentage', /25%/.test(await page.locator('.grid .tile:has-text("Hades") .inst').innerText()));
 check('tile for a queued install says so', /Queued/.test(await page.locator('.grid .tile:has-text("ELDEN RING") .inst').innerText()));
-await page.locator('[data-act=nav][data-arg=downloads]').first().click(); await settle();
+await page.locator('#dlring').click(); await settle();
+check('pressing the ring opens Downloads', await page.locator('.dl-now').count() === 1 && await page.locator('#dlring').getAttribute('aria-pressed') === 'true');
 const dtext = await page.locator('.stage').innerText();
 check('downloads shows the live download', /Hades/.test(await page.locator('.dl-now').innerText()) && /2\.5 GB of 10 GB · 25%/.test(dtext) && /Updating/.test(dtext));
 check('downloads lists the paused update and the queued install', /Stardew Valley[\s\S]*Paused/.test(dtext) && /ELDEN RING[\s\S]*Waiting for Steam/.test(dtext));
 check('downloads lists the libraries, including a disconnected one', /Games SSD/.test(await page.locator('#side').innerText()) && /Not connected/.test(await page.locator('#side').innerText()));
 await page.screenshot({ path: `${out}/13-downloading.png` });
 await page.locator('.dl-now').evaluate(e => (e.dataset.mark = 'same'));
+await page.locator('#dlring').evaluate(e => (e.dataset.mark = 'same'));
 await push(null, `const h = app(1145360); h.bytesDownloaded = 5e9; h.fraction = 0.5;`);
 await page.waitForTimeout(300);
-check('progress moves the bar in place without redrawing', await page.locator('.dl-now').getAttribute('data-mark') === 'same' && /5\.0 GB of 10 GB · 50%/.test(await page.locator('.dl-now').innerText()) && /50/.test(await page.locator('#dlpill .js-pct').innerText()) && (await page.locator('.dl-now .js-bar').getAttribute('style')).includes('50%'));
+check('progress moves the bar in place without redrawing', await page.locator('.dl-now').getAttribute('data-mark') === 'same' && /5\.0 GB of 10 GB · 50%/.test(await page.locator('.dl-now').innerText()) && /50%/.test(await page.locator('#dlring').innerText()) && await page.locator('#dlring').getAttribute('data-mark') === 'same' && await page.locator('#dlring').getAttribute('aria-label') === 'Downloads, 50%' && (await page.locator('.dl-now .js-bar').getAttribute('style')).includes('50%'));
 await push(null, `const h = app(1145360); Object.assign(h, { phase: 'staging', bytesDownloaded: 10e9, bytesStaged: 1e9, fraction: 0.1 });`);
 await settle();
 check('a new step redraws with its own label', /Staging files/.test(await page.locator('.dl-now').innerText()) && /1\.0 GB of 10 GB staged/.test(await page.locator('.dl-now').innerText()));
@@ -429,7 +439,7 @@ await page.locator('[data-act=steammain]').click(); await settle();
 check('Start Steam opens steam://open/main through the bridge', JSON.stringify(await calls('steam_bridge_open')).includes('"action":"main"'));
 await push(null, `b.running = true; for (const a of b.apps.filter(a => a.appid !== 1493710 && a.appid !== 1145360 && a.appid !== 413150)) b.apps.splice(b.apps.indexOf(a), 1); Object.assign(app(1145360), { status: 'installed', phase: null, bytesToDownload: 0, bytesDownloaded: 0, bytesToStage: 0, bytesStaged: 0, fraction: null }); Object.assign(app(413150), { status: 'installed', bytesToDownload: 0, bytesDownloaded: 0, fraction: null });`);
 await settle();
-check('a finished download clears the pill and lists the game as recently updated', !(await page.locator('#dlpill').isVisible()) && /Recently installed or updated[\s\S]*Hades/.test(await page.locator('.stage').innerText()));
+check('a finished download removes the ring and lists the game as recently updated', !(await page.locator('#dlring').isVisible()) && /Recently installed or updated[\s\S]*Hades/.test(await page.locator('.stage').innerText()));
 await page.screenshot({ path: `${out}/14-recent.png` });
 
 /* Family: installed games whose manifest names another account. Valve documents no family API, so nothing else is read. */
@@ -453,7 +463,7 @@ await page.locator('#side').getByText('All games').click(); await settle();
 await page.locator('[data-act=account]').click(); await settle();
 await page.locator('.pop').getByText('Sign out').click(); await settle();
 check('Family is not offered when signed out', !/Family/.test(await page.locator('#side').innerText()));
-await page.locator('[data-act=nav][data-arg=downloads]').first().click(); await settle();
+await toDownloads();
 
 /* Steam missing, and a bridge that does not answer, are calm states */
 await push(null, `b.installed = false; b.installPath = ''; b.apps.length = 0; b.libraries.length = 0;`); await settle();
