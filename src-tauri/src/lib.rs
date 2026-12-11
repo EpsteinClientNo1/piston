@@ -1,6 +1,7 @@
 mod account;
 mod achievements;
 mod bridge;
+mod experimental;
 mod friends;
 mod openid;
 mod steam;
@@ -14,6 +15,7 @@ pub fn run() {
         .manage(steam::SteamClient::new())
         .manage(account::Account::default())
         .manage(store::Catalogue::default())
+        .manage(experimental::Gate::default())
         .manage(bridge::Bridge::new())
         .manage(friends::Friends::default())
         .setup(|app| {
@@ -22,6 +24,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             steam::steam_news,
+            experimental::experimental_set,
+            experimental::store_plus::plus_app_details,
+            experimental::store_plus::plus_featured,
             store::store_search,
             store::store_names,
             store::store_reviews,

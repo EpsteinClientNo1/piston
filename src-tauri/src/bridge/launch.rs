@@ -15,6 +15,13 @@ pub enum Action {
     Downloads,
     /// `steam://open/main`: start Steam or bring it forward
     Main,
+    /// `steam://store/<id>`: "Opens up the store for an app" in the Steam client (Valve's browser protocol page). This is
+    /// where the Add to Wishlist and Add to Cart buttons are; Steam has no documented link that adds to either directly.
+    Store,
+    /// `steam://url/StoreCart`: the named page for the cart, in the Steam client
+    Cart,
+    /// `steam://url/StoreFrontPage`: the store's home page, in the Steam client
+    StoreHome,
 }
 
 impl Action {
@@ -26,12 +33,15 @@ impl Action {
             "details" => Action::Details,
             "downloads" => Action::Downloads,
             "main" => Action::Main,
+            "store" => Action::Store,
+            "cart" => Action::Cart,
+            "storehome" => Action::StoreHome,
             _ => return None,
         })
     }
 
     fn needs_app(self) -> bool {
-        matches!(self, Action::Play | Action::Install | Action::Uninstall | Action::Details)
+        matches!(self, Action::Play | Action::Install | Action::Uninstall | Action::Details | Action::Store)
     }
 }
 
@@ -49,6 +59,9 @@ pub fn url(action: Action, appid: Option<u32>) -> Result<String, String> {
         Action::Details => format!("steam://nav/games/details/{id}"),
         Action::Downloads => "steam://open/downloads".into(),
         Action::Main => "steam://open/main".into(),
+        Action::Store => format!("steam://store/{id}"),
+        Action::Cart => "steam://url/StoreCart".into(),
+        Action::StoreHome => "steam://url/StoreFrontPage".into(),
     })
 }
 
@@ -64,11 +77,14 @@ mod tests {
         assert_eq!(url(Action::Details, Some(620)).unwrap(), "steam://nav/games/details/620");
         assert_eq!(url(Action::Downloads, None).unwrap(), "steam://open/downloads");
         assert_eq!(url(Action::Main, Some(5)).unwrap(), "steam://open/main", "an id is ignored where none is needed");
+        assert_eq!(url(Action::Store, Some(1245620)).unwrap(), "steam://store/1245620");
+        assert_eq!(url(Action::Cart, None).unwrap(), "steam://url/StoreCart");
+        assert_eq!(url(Action::StoreHome, None).unwrap(), "steam://url/StoreFrontPage");
     }
 
     #[test]
     fn an_app_action_needs_a_real_id() {
-        for a in [Action::Play, Action::Install, Action::Uninstall, Action::Details] {
+        for a in [Action::Play, Action::Install, Action::Uninstall, Action::Details, Action::Store] {
             assert!(url(a, None).is_err());
             assert!(url(a, Some(0)).is_err());
         }
@@ -78,6 +94,9 @@ mod tests {
     fn only_known_actions_parse() {
         assert_eq!(Action::parse("play"), Some(Action::Play));
         assert_eq!(Action::parse("uninstall"), Some(Action::Uninstall));
+        assert_eq!(Action::parse("store"), Some(Action::Store));
+        assert_eq!(Action::parse("cart"), Some(Action::Cart));
+        assert_eq!(Action::parse("storehome"), Some(Action::StoreHome));
         for bad in ["", "Play", "run", "validate", "steam://rungameid/1", "play/1", "../"] {
             assert_eq!(Action::parse(bad), None, "{bad}");
         }

@@ -197,7 +197,7 @@ button{font:inherit;color:inherit}
   .app{grid-template-columns:minmax(0,1fr)}
   .side{display:none}
   .topbar,.stage{grid-column:1}
-  .hero,.promo,.cols{grid-template-columns:minmax(0,1fr)}
+  .hero,.promo,.cols,.acct-card{grid-template-columns:minmax(0,1fr)}
   .hero .body,.promo .side-deals{border-left:0;border-top:1px solid var(--stroke-edge)}
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
   .trend .li{grid-template-columns:96px minmax(0,1fr) 110px}
@@ -349,6 +349,23 @@ dialog.key-dlg .eg-dialog{width:min(460px,calc(100vw - 32px))}
 .empty-note{padding:6px 0}
 .rv-b + .bar{margin-top:12px}
 .promo .deal-row{padding:10px 16px}
+.srow mark{background:none;color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--ink-muted);text-underline-offset:3px}
+
+.recent{display:flex;align-items:center;flex-wrap:wrap;gap:6px 6px;margin:0 0 8px}
+.recent .link{margin-left:4px}
+.chip-btn{border:0;cursor:pointer;font:inherit;font-size:12px;line-height:18px}
+.chip-btn:hover{background:var(--surface-recessed)}
+.chip-btn:focus-visible{outline:1px solid var(--ink-primary);outline-offset:2px}
+.genres{gap:8px}
+.genres .chip-btn{padding:6px 14px;font-size:13px}
+.acct-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.acct-col{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.acct-col .t3{display:flex;align-items:center;gap:8px}
+.acct-col .actions{margin-top:8px}
+.hcap.nohead,.slide.nohero{display:grid;place-items:center;text-align:center;padding:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--h) 34%,var(--surface-recessed)),var(--surface-recessed))}
+.hcap.nohead span,.nohero-t{font-weight:600;font-size:15px;line-height:20px;color:var(--ink-primary);overflow-wrap:anywhere}
+.slide.nohero{place-items:start;text-align:left;padding:20px 24px}
+.nohero-t{font-size:26px;line-height:30px;max-width:80%}
 
 /* library toolbar and achievements */
 .libbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 16px}
@@ -364,3 +381,25 @@ dialog.key-dlg .eg-dialog{width:min(460px,calc(100vw - 32px))}
 /* no art from Steam at all: the game's title on its tile, with its small Steam icon above when it has one */
 .cover .appicon{position:relative;display:block;width:32px;height:32px;border-radius:6px;background-size:cover;background-position:center;margin-bottom:8px;flex:none}
 .cover.wide .appicon{display:none}
+
+/* experimental features: one switch per undocumented feature */
+dialog.xdlg .eg-dialog{width:min(560px,calc(100vw - 32px))}
+.xsec{padding:20px 22px}
+.xsec>.cap{margin:6px 0 14px}
+.xrow{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--stroke-idle)}
+.xt{display:flex;flex-direction:column;gap:4px;min-width:0}
+.xt .chip{margin-left:6px;vertical-align:middle}
+.xrisk{color:var(--ink-primary)}
+.xmore{margin-top:6px;font-size:12px;color:var(--ink-secondary)}
+.xmore summary{cursor:pointer}
+.xmore ul{margin:6px 0 4px;padding-left:18px}
+.xmore code,.xpoints+.cap code{font-size:12px;overflow-wrap:anywhere}
+.xpoints{margin:4px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:18px;color:var(--ink-secondary)}
+.xc{flex:none;padding-top:2px}
+.xsw{width:42px;height:24px;border-radius:999px;border:1px solid var(--stroke-edge);background:var(--surface-recessed);position:relative;cursor:pointer;padding:0;transition:background var(--dur-base) var(--ease-smooth)}
+.xsw .xk{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--ink-secondary);transition:transform var(--dur-base) var(--ease-smooth),background var(--dur-base) var(--ease-smooth)}
+.xsw.on{background:color-mix(in srgb,var(--hue-green) 38%,var(--surface-recessed))}
+.xsw.on .xk{transform:translateX(18px);background:var(--ink-primary)}
+.xsw:disabled{opacity:.45;cursor:not-allowed}
+.xsw:focus-visible{outline:1px solid var(--ink-primary);outline-offset:2px}
+.unofficial{display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:16px;padding:1px 8px;border-radius:999px;border:1px solid var(--stroke-edge);color:var(--ink-secondary);vertical-align:middle}

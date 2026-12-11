@@ -121,7 +121,7 @@ export function mode(id) {
 const isBrowser = () => !inTauri();
 export async function steam(action, appid) {
   if (isBrowser()) {
-    const url = { play: `steam://rungameid/${appid}`, install: `steam://install/${appid}`, uninstall: `steam://uninstall/${appid}`, details: `steam://nav/games/details/${appid}`, downloads: 'steam://open/downloads', main: 'steam://open/main' }[action];
+    const url = { play: `steam://rungameid/${appid}`, install: `steam://install/${appid}`, uninstall: `steam://uninstall/${appid}`, details: `steam://nav/games/details/${appid}`, downloads: 'steam://open/downloads', main: 'steam://open/main', store: `steam://store/${appid}`, cart: 'steam://url/StoreCart', storehome: 'steam://url/StoreFrontPage' }[action];
     if (url) window.open(url, '_blank', 'noopener');
     return { steamInstalled: true, steamRunning: true };
   }
