@@ -335,6 +335,22 @@ await page.locator('.grid .tile:has-text("Stardew")').click(); await settle();
 check('game page shows playtime in the last two weeks and the platform split', /Last two weeks[\s\S]*2\.0 h/.test(await page.locator('.tiles').innerText()) && /Played on Windows/.test(await page.locator('.stage').innerText()) && /Played on Steam Deck/.test(await page.locator('.stage').innerText()) && !/Played on macOS/.test(await page.locator('.stage').innerText()));
 check('achievement summary tile reads 2 of 4', /Achievements\s*2 of 4/.test((await page.locator('.tiles').innerText()).replace(/\n/g, ' ')));
 check('achievements asked for with the app id and nothing secret', JSON.stringify(await calls('steam_achievements')).includes('"appid":413150') && !JSON.stringify(await calls('steam_achievements')).toLowerCase().includes('key'));
+/* overview: players and reviews, an achievements preview and every Steam handoff */
+{
+  const t = (await page.locator('.stage').innerText()).replace(/\n/g, ' ');
+  check('game page shows review summary and players now from Steam', /Players and reviews/.test(t) && /Overwhelmingly Positive/.test(t) && /98%\s*positive/.test(t) && /528,000\s*reviews on Steam/.test(t) && /15,234\s*playing now/.test(t));
+  check('reviews and players were asked for with the app id only', JSON.stringify(await calls('store_reviews')).includes('"appid":413150') && JSON.stringify(await calls('store_players')).includes('"appid":413150'));
+  const prev = (await page.locator('.ach-prev').innerText()).replace(/\n/g, ' ');
+  check('overview previews recent unlocks and the commonest locked ones', /2 of 4 unlocked/.test(prev) && /Recently unlocked[\s\S]*Perfection[\s\S]*Joja/.test(prev) && /Still locked, most common first[\s\S]*Legend/.test(prev) && !/Mystery/.test(prev));
+  check('an installed game offers uninstall through Steam', await page.locator('.cols [data-act=uninstall]').count() === 1);
+  await page.locator('.cols [data-act=details]').click(); await settle();
+  check('Show in Steam library hands the game page to Steam', JSON.stringify(await calls('steam_bridge_open')).includes('"action":"details","appid":413150'));
+  check('Steam’s own store page is offered in the app and on the web', await page.locator('.cols [data-act=open][data-arg="steam://store/413150"]').count() === 1 && await page.locator('.cols [data-act=open][data-arg="https://store.steampowered.com/app/413150"]').count() === 1);
+  await page.screenshot({ path: `${out}/14b-game-overview.png` });
+  await page.locator('.ach-prev [data-act=gtab]').click(); await settle();
+  check('See all opens the achievements tab', (await page.locator('.ach').count()) === 4 && !(await page.locator('.ach-prev').count()));
+  await page.getByRole('tab', { name: 'Overview' }).click(); await settle();
+}
 await page.getByRole('tab', { name: 'Achievements' }).click(); await settle();
 check('achievements tab lists every achievement', (await page.locator('.ach').count()) === 4 && /2 of 4 unlocked/.test(await page.locator('.ach-sum').innerText()) && /50%/.test(await page.locator('.ach-sum').innerText()));
 check('a locked hidden achievement is not described', /Hidden achievement/.test(await page.locator('.ach:has-text("Mystery")').innerText()) && /Hidden/.test(await page.locator('.ach:has-text("Mystery") .chip').first().innerText()));
@@ -392,7 +408,7 @@ check('install hands off to Steam with the app id', JSON.stringify(await calls('
 await page.locator('.grid .tile:has-text("Hades") .playfab').click({ force: true }); await settle();
 check('play hands off to Steam', JSON.stringify(await calls('steam_bridge_open')).includes('"action":"play","appid":1145360'));
 await page.locator('.grid .tile:has-text("ELDEN RING")').click(); await settle();
-check('game page offers Install when Steam does not have it', await page.locator('.gband .eg-btn--primary:has-text("Install")').count() === 1);
+check('game page offers Install when Steam does not have it', await page.locator('.gband .eg-btn--primary:has-text("Install")').count() === 1 && await page.locator('.cols [data-act=uninstall]').count() === 0 && await page.locator('.gband [data-act=details]').count() === 1);
 await page.locator('.gband [data-act=back]').click(); await settle();
 await page.locator('.grid .tile:has-text("Hades")').click(); await settle();
 check('game page offers Play and shows the install details', await page.locator('.gband .eg-btn--primary:has-text("Play")').count() === 1 && /On disk[\s\S]*5\.0 GB/.test(await page.locator('.stage').innerText()) && /Games SSD/.test(await page.locator('.stage').innerText()));
