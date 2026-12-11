@@ -4,13 +4,14 @@
  * data path (invoke -> normalise -> render) runs without a network or a Rust build. Steam image hosts are
  * answered with a generated gradient so the photo layouts are exercised.
  *
- *   npm run build && node tests/smoke.mjs [outDir]
+ *   npm run build && npm run test:smoke [-- outDir]
  *
- * Needs Playwright (`require('playwright')`) and Chromium on the machine; they are not project dependencies.
+ * Needs the Playwright browser once: `npx playwright install chromium` (the playwright package is a dev dependency).
  */
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,7 +19,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const fx = join(root, 'tests', 'fixtures');
-const out = process.argv[2] || '/tmp/piston-shots';
+const out = process.argv[2] || join(tmpdir(), 'piston-shots');
 mkdirSync(out, { recursive: true });
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff' };
