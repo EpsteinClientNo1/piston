@@ -369,9 +369,11 @@ mod tests {
         s.refresh();
         assert!(s.any_working());
         assert_eq!(s.state(true).apps[0].fraction, Some(0.1));
-        r.put(&r.root, 9, &dl(999));
+        /* a different length on purpose: the scanner compares modification time and size, and Windows' clock is coarse
+         * enough that a same-length rewrite right after the first write can look unchanged (it did, intermittently, in CI) */
+        r.put(&r.root, 9, &dl(99));
         assert!(s.refresh());
-        assert_eq!(s.state(true).apps[0].fraction, Some(0.999));
+        assert_eq!(s.state(true).apps[0].fraction, Some(0.099));
     }
 
     #[test]
