@@ -8,6 +8,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { safeUrl } from '../lib/util.js';
 import { bump } from './version.js';
+import { iconUrl } from './art.js';
 
 export const acct = { status: 'unknown', profile: null, owned: null, ownedFailed: null };
 
@@ -64,6 +65,8 @@ const norm = g => ({
   id: +g.appid, name: String(g.name || 'App ' + g.appid), minutes: +g.playtime_forever || 0, last: +g.rtime_last_played || 0,
   /* minutes in the last two weeks, and minutes per platform; Steam leaves these out when they are zero */
   recent: +g.playtime_2weeks || 0,
+  /* the small app icon Steam names in img_icon_url; the last stop in the art fallback chain (data/art.js) */
+  icon: iconUrl(g.appid, g.img_icon_url),
   platforms: { windows: +g.playtime_windows_forever || 0, mac: +g.playtime_mac_forever || 0, linux: +g.playtime_linux_forever || 0, deck: +g.playtime_deck_forever || 0 },
 });
 

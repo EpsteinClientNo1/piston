@@ -358,3 +358,7 @@ dialog.key-dlg .eg-dialog{width:min(460px,calc(100vw - 32px))}
 .aicon{width:48px;height:48px;border-radius:8px;flex:none;background:var(--surface-recessed) center/cover no-repeat;display:grid;place-items:center;color:var(--ink-muted)}
 .ach-r{text-align:right;flex:none;font-variant-numeric:tabular-nums}
 .ach .chip{margin-left:6px;vertical-align:middle}
+
+/* no art from Steam at all: the game's title on its tile, with its small Steam icon above when it has one */
+.cover .appicon{position:relative;display:block;width:32px;height:32px;border-radius:6px;background-size:cover;background-position:center;margin-bottom:8px;flex:none}
+.cover.wide .appicon{display:none}

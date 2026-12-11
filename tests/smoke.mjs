@@ -88,7 +88,7 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
         return [
           { appid: 413150, name: 'Stardew Valley', playtime_forever: 5400, rtime_last_played: 1796000000, playtime_2weeks: 120, playtime_windows_forever: 5000, playtime_mac_forever: 0, playtime_linux_forever: 0, playtime_deck_forever: 400 },
           { appid: 1145360, name: 'Hades', playtime_forever: 90, rtime_last_played: 1790000000 },
-          { appid: 1245620, name: 'ELDEN RING', playtime_forever: 0, rtime_last_played: 0 },
+          { appid: 1245620, name: 'ELDEN RING', playtime_forever: 0, rtime_last_played: 0, img_icon_url: 'a'.repeat(40) },
         ];
       }
       /* what Rust's steam_achievements returns for three kinds of game */
@@ -110,7 +110,14 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
     },
   };
 }, { catalogue, reviews, news, players, bridgeState });
-await ctx.route(/steamstatic\.com/, r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="430"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b2a52"/><stop offset="1" stop-color="#14414a"/></linearGradient></defs><rect width="920" height="430" fill="url(#g)"/></svg>' }));
+/* art404 simulates apps the CDN lacks art for: Hades has only the 616x353 capsule, ELDEN RING has nothing but its small icon */
+let art404 = true; const artHits = [];
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="430"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b2a52"/><stop offset="1" stop-color="#14414a"/></linearGradient></defs><rect width="920" height="430" fill="url(#g)"/></svg>';
+await ctx.route(/steamstatic\.com/, r => {
+  const u = r.request().url(); artHits.push(u);
+  const missing = art404 && ((/\/1145360\/(?!capsule_616x353)/.test(u) && !/steamcommunity/.test(u)) || (/\/1245620\//.test(u) && !/steamcommunity/.test(u)));
+  return missing ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'image/svg+xml', body: svg });
+});
 
 const page = await ctx.newPage();
 const errors = []; page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -122,6 +129,8 @@ await page.goto(base); await settle();
 check('library renders loaded games', (await page.locator('.tile').count()) >= 3);
 check('hero shows a real title', /Hades|ELDEN|Stardew/.test(await page.locator('.hero h1').innerText()));
 check('no placeholder playtime on screen', !/hours played|Playtime|of \d+ achievements/i.test(await page.locator('body').innerText()));
+/* missing art walks its fallback chain for a moment after first paint (data/art.js), then the page must be still */
+await page.waitForTimeout(1800);
 /* a render loop resets hover and swallows clicks; an idle page must not touch the DOM */
 const idleMutations = () => page.evaluate(() => new Promise(res => { let c = 0; const o = new MutationObserver(m => { c += m.length; }); o.observe(document.getElementById('stage'), { childList: true, subtree: true }); setTimeout(() => { o.disconnect(); res(c); }, 1500); }));
 check('library is idle once loaded (no re-render loop)', (await idleMutations()) === 0);
@@ -236,9 +245,19 @@ check('library says a key is the next step', /add your Steam Web API key/i.test(
 await page.screenshot({ path: `${out}/11c-needs-key.png` });
 await page.locator('.stage').getByRole('button', { name: 'Add your key' }).click(); await settle();
 const typed = 'abcdef0123456789abcdef0123456789';
-await page.locator('dialog.key-dlg input').fill(typed); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+await page.locator('dialog.key-dlg input').fill(typed); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
 check('dialog closes once Steam accepts the key', await page.locator('dialog.key-dlg').count() === 0);
 check('library switches to the owned games', (await page.locator('.grid .tile').count()) === 3);
+/* art fallback chain: a missing portrait falls to the next file, and a game with no art at all gets a titled tile */
+const bgOf = id => page.locator(`.grid .tile[data-arg="${id}"] .art`).evaluate(e => ({ cls: e.className, bg: e.style.backgroundImage, text: e.innerText, icon: !!e.querySelector('.appicon') }));
+const hades = await bgOf(1145360), elden = await bgOf(1245620), stardew = await bgOf(413150);
+check('a game with all art present uses its portrait capsule', /library_600x900/.test(stardew.bg) && /photo/.test(stardew.cls));
+check('a game missing portrait and header falls back to the capsule', /capsule_616x353/.test(hades.bg) && /photo/.test(hades.cls));
+check('a game with no art gets a placeholder with its title', !/photo/.test(elden.cls) && /ELDEN RING/.test(elden.text));
+check('the placeholder carries the small Steam icon', elden.icon && /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/.test(await page.locator('.grid .tile[data-arg="1245620"] .appicon').evaluate(e => e.style.backgroundImage)));
+check('every missing file is asked for once, not in a loop', (() => { const n = u => artHits.filter(h => h === u).length; return n('https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1245620/library_600x900.jpg') <= 2; })());
+check('the sidebar mini icon falls back too', await page.evaluate(() => [...document.querySelectorAll('#side .mini')].every(m => m.classList.contains('photo') || m.querySelector('svg'))));
+await page.locator('.grid').screenshot({ path: `${out}/11e-art-fallback.png` });
 check('hero is the most recently played game', /Stardew/.test(await page.locator('.hero h1').innerText()));
 check('real playtime shows when signed in', /90 h|90\.0 h/.test(await page.locator('.hero').innerText()) && /1\.5 h played/.test(await page.locator('.grid').innerText()));
 check('starter-library caption is gone', !/starter library/i.test(await page.locator('.stage').innerText()));
