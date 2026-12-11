@@ -16,16 +16,19 @@ import { store, storeSearchInput } from './views/store.js';
 import { downloads, patchLive } from './views/downloads.js';
 import { gm } from './data/model.js';
 import { version } from './data/version.js';
+import { news } from './views/news.js';
 import { friendsSide } from './views/friends.js';
 import { settings, warmText } from './views/settings.js';
 import * as prefs from './data/settings.js';
 import * as cols from './data/collections.js';
 import { ids as libraryIds } from './data/source.js';
 import { askText } from './ui/text-dialog.js';
+import { syncFriends, onFriends, retryFriends } from './data/friends.js';
 
 const E = window.EnigmaDS;
-const VIEWS = { library, store, downloads, settings };
-const NAV = [['library', 'Library'], ['store', 'Store'], ['downloads', 'Downloads']];
+const VIEWS = { library, news, store, downloads, settings };
+/* Downloads is not a tab: its page is reached only through the progress ring in the header, which exists while Steam is downloading */
+const NAV = [['library', 'Library'], ['news', 'News'], ['store', 'Store']];
 
 /* ------------------------------------------------------------ rendering */
 let token = 0, scheduled = 0;
@@ -66,15 +69,23 @@ function navigate(patch) {
   push(patch); render(); $('#stage').scrollTop = 0; closePop();
 }
 
+/* The header's download ring: absent with nothing downloading; otherwise a ring and the percentage, nothing else.
+ * It lives in the top bar, which render() never rebuilds, and only touches the DOM when a value changed. */
+let dlShown = null;
 function syncDl() {
-  const a = active(), pill = $('#dlpill');
-  pill.hidden = !a;
-  $('.sep').hidden = !a;
-  if (a) {
-    $('.js-pct', pill).textContent = pct(a);
-    $('.js-bar', pill).style.width = pct(a) + '%';
-    $('.dl-name', pill).textContent = a.name;
+  const a = active(), b = $('#dlring');
+  if (!a) { if (dlShown !== null) { dlShown = null; b.hidden = true; } return; }
+  const p = pct(a);
+  if (dlShown !== p) {
+    dlShown = p;
+    b.hidden = false;
+    b.style.setProperty('--p', p);
+    $('.js-pct', b).textContent = p;
+    b.classList.toggle('w3', p >= 100);
+    b.setAttribute('aria-label', `Downloads, ${p}%`);
   }
+  const on = S.view === 'downloads';
+  if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
 
 /* ------------------------------------------------------------ toasts and popovers */
@@ -112,6 +123,7 @@ async function handoff(action, id) {
     if (action === 'play') toast(r.steamRunning ? 'Handing ' + title + ' to Steam' : 'Starting Steam', r.steamRunning ? 'Steam launches the game' : 'Steam opens, then launches ' + title);
     else if (action === 'install') toast('Install handed to Steam', 'Steam shows its install dialog for ' + title + '.' + starting);
     else if (action === 'uninstall') toast('Steam will ask you to confirm', 'Nothing is removed until you confirm in Steam.' + starting);
+    else if (action === 'details') toast('Showing ' + title + ' in Steam', 'Steam opens its library page for the game.' + starting);
     else if (action === 'main') toast('Starting Steam', 'It will appear in a moment.');
   } catch (e) { toast('Couldn’t reach Steam', String((e && e.message) || e).slice(0, 160)); }
 }
@@ -217,6 +229,9 @@ const ACT = {
     const items = Object.entries(SORTS).filter(([, v]) => owned || v[1]).map(([k, v]) => ({ label: v[owned ? 0 : 1], value: k, checked: k === now, onSelect: () => { S.sort = k; S.shown = 60; saveView(); render({ keepScroll: true }); } }));
     openPop(E.Menu({ sections: [{ items }], onSelect: closePop, onClose: closePop }), el);
   },
+  nf: f => { S.nf = f; render({ keepScroll: true }); },
+  fmore: () => { S.fmore = true; renderFriends(); },
+  retryfriends: () => { retryFriends(); },
   af: f => { S.af = f; S.shown = 60; render({ keepScroll: true }); },
   asort: (a, el) => {
     const items = Object.entries(ACH_SORTS).map(([k, label]) => ({ label, checked: k === (S.asort || 'steam'), onSelect: () => { S.asort = k; S.shown = 60; render({ keepScroll: true }); } }));
@@ -242,6 +257,7 @@ const ACT = {
   steamauto: async () => { try { await prefs.setSteamPath(null); render({ keepScroll: true }); toast('Automatic detection', 'Piston is looking for Steam by itself again.'); } catch (e) { toast('Couldn’t change that', e.message); } },
   pollbusy: ms => setPolling(+ms, null),
   pollidle: ms => setPolling(null, +ms),
+  pollfriends: ms => { prefs.setFriendsPoll(+ms); render({ keepScroll: true }); },
   newsmode: m => { if (m === 'auto') prefs.useAutomaticNews(); else prefs.useChosenNews(); render({ keepScroll: true }); },
   newslang: c => { prefs.toggleNewsLanguage(c); render({ keepScroll: true }); },
   libclear: async () => { try { await prefs.forgetSavedLibrary(); toast('Saved copy removed', 'Piston will ask Steam for your library next time it starts.'); } catch (e) { toast('Couldn’t remove it', e.message); } },
@@ -335,8 +351,11 @@ function keyDialog() {
   dlg.showModal(); input.focus();
 }
 
-/* the header avatar follows the account */
-function renderAccount() { const b = $('.me-btn'); if (b) b.innerHTML = profileAvatar(acct.profile); }
+/* the header avatar follows the account, and the friends list follows the key */
+function renderAccount() { const b = $('.me-btn'); if (b) b.innerHTML = profileAvatar(acct.profile); syncFriends(); }
+
+/* Presence changes redraw the friends sidebar alone, so the page in front of the person is never touched by a poll. */
+function renderFriends() { const f = $('#fside'); if (!f) return; f.innerHTML = friendsSide(); mount(f); }
 
 function syncFriendsBtn() {
   const on = $('#app').classList.contains('friends-open'), b = $('[data-act=friends]');
@@ -354,9 +373,8 @@ export function boot() {
         <div class="eg-search"><div class="eg-search__pill">${ic('Search01Icon')}<input id="q" class="eg-search__input" type="search" placeholder="Search your library" aria-label="Search your library"></div></div></div></div>
     <nav class="tb-c" id="nav" aria-label="Main"></nav>
     <div class="tb-r">
-      <button class="eg-btn eg-btn--raised dl-pill" type="button" id="dlpill" data-act="nav" data-arg="downloads" hidden><span class="eg-label dl-name"></span><span class="pct"><span class="cap"><span class="js-pct">0</span>%</span><span class="bar"><i class="js-bar" style="width:0%"></i></span></span></button>
-      <span class="sep" hidden></span>
       <span class="notif">${ibtn('Notification01Icon', 'Notifications', 'notes')}</span>
+      <button class="dl-ring" type="button" id="dlring" data-act="nav" data-arg="downloads" aria-label="Downloads" title="Downloads" aria-pressed="false" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><circle class="trk" cx="16" cy="16" r="14" pathLength="100"/><circle class="val" cx="16" cy="16" r="14" pathLength="100"/></svg><span class="num"><span class="js-pct">0</span><i>%</i></span></button>
       ${ibtn('UserGroupIcon', 'Friends', 'friends')}
       <button class="me-btn" type="button" data-act="account" aria-label="Account" title="Account">${profileAvatar(null)}</button>
     </div>`;
@@ -400,6 +418,7 @@ export function boot() {
   /* what Steam has on disk: a change in state redraws (debounced); a change in progress only moves the bars */
   onBridge(kind => { if (kind === 'shape') schedule(); else { syncDl(); patchLive($('#stage')); } });
   startBridge();
+  onFriends(renderFriends);
   render();
   /* pick up a session saved by an earlier run */
   if (inTauri()) restore().then(() => { renderAccount(); render(); });

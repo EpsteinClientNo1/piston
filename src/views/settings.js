@@ -13,7 +13,7 @@ import { NEWS_LANGUAGES, userLanguages } from '../lib/news.js';
 import { ic, btn, tabs, row } from '../ui/kit.js';
 import { acct, signedIn, needsKey } from '../data/account.js';
 import { bridge } from '../data/bridge.js';
-import { native, loadNative, newsLanguages } from '../data/settings.js';
+import { native, loadNative, newsLanguages, FRIENDS_POLL_CHOICES, friendsPollMs } from '../data/settings.js';
 import { warm } from '../data/art.js';
 
 const SECTIONS = [['account', 'Steam account', 'UserIcon'], ['steam', 'Steam on this device', 'HardDriveIcon'], ['news', 'News', 'News01Icon'], ['offline', 'Offline and storage', 'CloudIcon']];
@@ -54,11 +54,13 @@ function polling() {
   return line('Check Steam’s files while a download runs', 'How often Piston reads Steam’s files for progress. Shorter is livelier and uses a little more CPU.', tabs(opts(c.pollBusyMs), v.pollBusyMs, 'pollbusy', false))
     + line('Check Steam’s files when nothing is downloading', 'Also how quickly an install, update or uninstall started in Steam shows up here.', tabs(opts(c.pollIdleMs), v.pollIdleMs, 'pollidle', false));
 }
+/* friends are asked of Steam from the UI side, so this one works in the browser view too */
+const friendsRow = () => line('Refresh friends’ presence', 'How often Piston asks Steam who is online while the window is visible. Needs your key and a public friends list.', tabs(FRIENDS_POLL_CHOICES.map(n => [n, label(n)]), friendsPollMs(), 'pollfriends', false));
 function steam() {
-  if (native.phase === 'off') return needsApp();
+  if (native.phase === 'off') return friendsRow() + needsApp();
   if (native.phase === 'error') return `<div class="cap setnote">Couldn’t read the settings: ${esc(native.error)} ${btn('Try again', { variant: 'ghost', act: 'setreload' })}</div>`;
   if (!native.v) return '<div class="cap setnote">Loading…</div>';
-  return steamFolder() + polling();
+  return steamFolder() + polling() + friendsRow();
 }
 
 /* ---------- news ---------- */

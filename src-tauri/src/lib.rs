@@ -2,6 +2,7 @@ mod account;
 mod achievements;
 mod artcache;
 mod bridge;
+mod friends;
 mod openid;
 mod saved_library;
 mod settings;
@@ -23,6 +24,7 @@ pub fn run() {
         .manage(settings.clone())
         .manage(art)
         .manage(bridge::Bridge::new(settings.clone()))
+        .manage(friends::Friends::default())
         /* game art is asked for as piston-art://localhost/<cdn>/<appid>/<file> and answered from the art cache (artcache.rs) */
         .register_asynchronous_uri_scheme_protocol("piston-art", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
@@ -54,6 +56,7 @@ pub fn run() {
             account::steam_forget_saved_library,
             account::steam_player_names,
             achievements::steam_achievements,
+            friends::steam_friends,
             bridge::steam_bridge_status,
             bridge::steam_bridge_rescan,
             bridge::steam_bridge_open,

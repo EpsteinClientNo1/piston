@@ -1,11 +1,13 @@
 import { S } from '../state.js';
-import { esc, safeUrl, dateLabel } from '../lib/util.js';
+import { esc, safeUrl, dateLabel, nf } from '../lib/util.js';
 import { ic, btn, ibtn, tabs, stat, art, bar } from '../ui/kit.js';
 import { hours, signedIn, needsKey, PLATFORM_NAMES } from '../data/account.js';
 import { routed } from '../data/art.js';
 import { getAch, achFailed } from '../data/achievements.js';
 import { isFav } from '../data/library.js';
-import { getNews, newsFailed } from '../data/steam.js';
+import { getNews, newsFailed, getReviews, reviewsFailed, getPlayers } from '../data/steam.js';
+import { LINKS } from '../data/store/links.js';
+import { isInstalled, hasSteam } from '../data/bridge.js';
 import { post } from '../ui/post.js';
 import { mainButton, stateCard, installRows } from '../ui/install.js';
 
@@ -16,7 +18,7 @@ export function gamePage(g) {
   const logo = routed(safeUrl(s.logo));
   const title = `${logo ? `<img class="glogo" src="${logo}" alt=""><h1 class="t1 glogo-fb" style="margin-top:12px" hidden>${esc(g.title)}</h1>` : `<h1 class="t1" style="margin-top:12px">${esc(g.title)}</h1>`}`;
   return `${art(g, 'gband', 250, `<div style="position:relative"><button class="link" type="button" data-act="back">${ic('ArrowLeft01Icon', 14)} Back</button>${title}</div>
-    <div class="actions" style="position:relative">${mainButton(g.id)}${btn('Store page', { variant: 'raised', trail: 'ArrowUpRight01Icon', act: 'sapp', arg: g.id })}${ibtn('FavouriteIcon', isFav(g.id) ? 'Remove from favourites' : 'Add to favourites', 'fav', g.id)}${ibtn('MoreHorizontalIcon', 'More', 'more', g.id)}</div>`, 'div', ' data-spec="Library hero · 3840 × 1240 · no text · key art inside the 860 × 380 centre · logo 1280 × 720 max, PNG"')}
+    <div class="actions" style="position:relative">${mainButton(g.id)}${btn('Store page', { variant: 'raised', act: 'sapp', arg: g.id })}${btn('Show in Steam', { variant: 'raised', trail: 'ArrowUpRight01Icon', act: 'details', arg: g.id })}${ibtn('FavouriteIcon', isFav(g.id) ? 'Remove from favourites' : 'Add to favourites', 'fav', g.id)}${ibtn('MoreHorizontalIcon', 'More', 'more', g.id)}</div>`, 'div', ' data-spec="Library hero · 3840 × 1240 · no text · key art inside the 860 × 380 centre · logo 1280 × 720 max, PNG"')}
   <div class="page" style="padding-top:20px">
     ${stateCard(g.id)}
     ${g.own ? `<div class="tiles">
@@ -91,21 +93,57 @@ function platformRows(g) {
   return p.length > 1 ? p.map(([k, m]) => ['Played on ' + PLATFORM_NAMES[k], hours(m)]) : [];
 }
 
+/* Steam's review summary and the live player count for the game, from the same documented calls as the store page */
+function liveCard(g) {
+  const rv = getReviews(g.id), players = getPlayers(g.id);
+  const head = chip => `<div class="rv-h"><h2 class="t2">Players and reviews</h2>${chip ? `<span class="chip">${esc(chip)}</span>` : ''}</div>`;
+  if (!rv) {
+    return `<section class="card pad">${head('')}${reviewsFailed(g.id)
+      ? `<div class="cap">Steam didn’t answer. <button class="link" type="button" data-act="retry">Try again</button></div>`
+      : '<div class="skeleton" style="height:56px"></div>'}</section>`;
+  }
+  const playing = players == null ? '' : `<div><div class="rvbig">${nf(players)}</div><div class="cap">playing now</div></div>`;
+  if (!rv.total) return `<section class="card pad">${head('')}<div class="rv-b">${playing}</div><div class="cap" style="margin-top:${playing ? 12 : 0}px">Steam has no user reviews for this game yet.</div></section>`;
+  return `<section class="card pad">${head(rv.label)}
+    <div class="rv-b">${rv.pct == null ? '' : `<div><div class="rvbig">${rv.pct}%</div><div class="cap">positive</div></div>`}<div><div class="rvbig">${nf(rv.total)}</div><div class="cap">reviews on Steam</div></div>${playing}</div>
+    ${rv.pct == null ? '' : bar(rv.pct)}
+    <div class="cap" style="margin-top:12px">Written by Steam users. <button class="link" type="button" data-act="sapp" data-arg="${g.id}">Read them on the store page</button></div></section>`;
+}
+
+/* a short look at the achievements for the Overview; the full list is one tab away */
+function achPreview(g) {
+  if (!hasAch(g)) return '';
+  const r = getAch(g.id);
+  if (!r || !r.total) return '';
+  const unlocked = r.items.filter(a => a.done && a.at).sort((a, b) => b.at - a.at).slice(0, 3);
+  const open = r.items.filter(a => !a.done && !a.hidden && a.pct != null).sort((a, b) => b.pct - a.pct).slice(0, 3);
+  const group = (title, l) => l.length ? `<div class="sec" style="margin:14px 4px 0">${title}</div><div class="list">${l.map(achRow).join('')}</div>` : '';
+  return `<section class="card ach-prev"><div class="rv-h" style="margin:16px 20px 0"><h2 class="t2">Achievements</h2>${btn('See all', { variant: 'ghost', trail: 'ArrowRight01Icon', act: 'gtab', arg: 'ach' })}</div>
+    <div style="padding:0 20px">${bar(Math.round(100 * r.unlocked / r.total))}<div class="cap" style="margin-top:6px">${r.unlocked} of ${r.total} unlocked</div></div>
+    ${group('Recently unlocked', unlocked)}${group('Still locked, most common first', open)}<div style="height:8px"></div></section>`;
+}
+
+/* every way to hand the game to the real Steam client; Piston never does these itself */
+function steamPanel(g) {
+  const row = (label, act, arg, trail = 'ArrowUpRight01Icon') => `<div class="li">${btn(label, { variant: 'ghost', trail, act, arg })}</div>`;
+  const uninstall = hasSteam() && isInstalled(g.id) ? row('Uninstall with Steam…', 'uninstall', g.id, '') : '';
+  return `${row('Show in Steam library', 'details', g.id)}${row('Store page in the Steam app', 'open', LINKS.client(g.id))}${row('Store page on the web', 'open', LINKS.app(g.id))}${row('Community hub', 'open', LINKS.hub(g.id))}${uninstall}`;
+}
+
 function gameTab(g) {
   if (S.gtab === 'news') return newsList(g);
   if (S.gtab === 'ach' && hasAch(g)) return achList(g);
   const items = getNews(g.id);
   const latest = items && items[0];
   const kv = (k, v) => v ? `<div class="li"><div class="grow cap">${k}</div><span class="t3" style="font-weight:500;text-align:right">${v}</span></div>` : '';
-  const link = (label, url) => `<div class="li">${btn(label, { variant: 'ghost', trail: 'ArrowUpRight01Icon', act: 'open', arg: url })}</div>`;
   return `<div class="cols">
-    <div>${latest ? post(latest, g) : `<div class="card" style="padding:24px"><div class="t3">About</div><p class="muted" style="margin:6px 0 0">Steam doesn’t publish a game’s description to apps like Piston. It’s on the store page.</p></div>`}</div>
+    <div style="display:flex;flex-direction:column;gap:16px">${liveCard(g)}${achPreview(g)}<div>${latest ? post(latest, g) : `<div class="card" style="padding:24px"><div class="t3">About</div><p class="muted" style="margin:6px 0 0">Steam doesn’t publish a game’s description to apps like Piston. It’s on the store page.</p></div>`}</div></div>
     <div style="display:flex;flex-direction:column;gap:16px">
       <div class="card"><div class="sec" style="margin:12px 4px 0">On Steam</div><div class="list">
         ${installRows(g.id).map(([k, v]) => kv(k, esc(v))).join('')}
         ${platformRows(g).map(([k, v]) => kv(k, esc(v))).join('')}
         <div class="li">${btn('Store page', { variant: 'ghost', trail: 'ArrowRight01Icon', act: 'sapp', arg: g.id })}</div>
-        ${link('Open on Steam', `https://store.steampowered.com/app/${g.id}`)}${link('Community hub', `https://steamcommunity.com/app/${g.id}`)}
+        ${steamPanel(g)}
       </div></div>
     </div>
   </div>`;

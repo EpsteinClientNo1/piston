@@ -12,3 +12,8 @@ export const loadNews = (id, count) => store.loadNews(id, count);
 export const newsFailed = id => store.newsFailed(id);
 export const retry = () => store.retry();
 export const resetNews = () => store.resetNews();
+export const getReviews = id => store.getReviews(id);
+export const loadReviews = id => store.loadReviews(id);
+export const reviewsFailed = id => store.reviewsFailed(id);
+export const getPlayers = id => store.getPlayers(id);
+export const loadPlayers = id => store.loadPlayers(id);

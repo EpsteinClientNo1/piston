@@ -11,10 +11,15 @@ import { inTauri } from '../lib/util.js';
 import { setChosenLanguages, chosenLanguages, userLanguages, NEWS_LANGUAGES } from '../lib/news.js';
 import { resetNews } from './steam.js';
 import { bump } from './version.js';
+import { setPollMs, getPollMs, POLL_CHOICES } from './friends.js';
 
 const KEY = 'piston.settings.v1';
-try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && Array.isArray(v.newsLanguages)) setChosenLanguages(v.newsLanguages); } catch { /* first run */ }
-const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify({ newsLanguages: chosenLanguages() })); } catch { /* storage unavailable */ } };
+try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && Array.isArray(v.newsLanguages)) setChosenLanguages(v.newsLanguages); if (v && POLL_CHOICES.includes(v.friendsPollMs)) setPollMs(v.friendsPollMs); } catch { /* first run */ }
+const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify({ newsLanguages: chosenLanguages(), friendsPollMs: getPollMs() })); } catch { /* storage unavailable */ } };
+
+/* how often friends' presence is asked for (UI-side, so it lives here with the other UI preferences) */
+export { POLL_CHOICES as FRIENDS_POLL_CHOICES, getPollMs as friendsPollMs };
+export function setFriendsPoll(ms) { setPollMs(ms); saveLocal(); }
 
 /* null means "follow the system's language list" */
 export const newsLanguages = () => chosenLanguages();
