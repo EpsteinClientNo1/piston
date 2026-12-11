@@ -47,6 +47,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
 await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => {
   window.__calls = []; window.__catalogue = 'ready';
+  const T0 = Math.floor(Date.now() / 1000);
   window.__bridge = bridgeState;
   const cbs = {}, listeners = {}; let cbn = 0;
   window.__emit = (event, payload) => (listeners[event] || []).forEach(h => cbs[h]({ event, id: 1, payload }));
@@ -55,7 +56,8 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
     transformCallback: cb => { cbs[++cbn] = cb; return cbn; },
     invoke: async (cmd, a) => {
       window.__calls.push([cmd, a]);
-      if (cmd === 'steam_news') return news;
+      /* Stardew has one newer post than the rest, so the combined feed has something to order */
+      if (cmd === 'steam_news') return a.appid === 413150 ? [{ ...news[0], gid: 'sv1', title: 'Stardew festival event', date: 1797000000 }, ...news] : news;
       if (cmd === 'store_names') return {};
       if (cmd === 'store_search') {
         if (window.__catalogue !== 'ready') return { status: window.__catalogue, results: [], known: 0 };
@@ -104,6 +106,17 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
           A('A3', 'Mystery', '', { hidden: true, percent: 0.4 }),
           A('A4', 'Perfection', 'Reach 100% perfection', { achieved: true, unlockTime: 1796000000, percent: 5.1 }),
         ] };
+      }
+      /* what Rust's steam_friends returns: presence for each friend, camelCase, no key anywhere */
+      if (cmd === 'steam_friends') {
+        if (!st.hasKey) throw { code: 'no_key', message: 'Add your Steam Web API key to see your friends.' };
+        if (st.friends === 'private') throw { code: 'friends_private', message: 'Steam didn’t share your friends list. Set “Friends List” to Public in your Steam privacy settings.' };
+        const F = (name, i, status, o) => ({ steamid: '7656119800000000' + i, name, avatar: 'https://avatars.steamstatic.com/' + name + '.jpg', status, gameId: 0, game: '', lastSeen: 0, since: 1500000000, ...o });
+        return [
+          F('Dev', 4, 'offline', { lastSeen: T0 - 7200 }), F('Cleo', 3, 'away'), F('Ben', 2, 'online'), F('Ada', 1, 'ingame', { gameId: 1145360, game: 'Hades' }),
+          ...(st.friendsMore ? [F('Fay', 6, 'online')] : []),
+          ...Array.from({ length: 22 }, (_, k) => F('Old' + String(k).padStart(2, '0'), 10 + k, 'offline', { lastSeen: 1700000000 - k * 86400 })),
+        ];
       }
       if (cmd === 'steam_sign_out') { st.hasKey = false; return null; }
       throw 'unknown command ' + cmd;
@@ -184,6 +197,30 @@ check('downloads shows the empty state', /Nothing downloading/.test(await page.l
 check('download pill hidden with nothing active', !(await page.locator('#dlpill').isVisible()));
 await page.screenshot({ path: `${out}/6-downloads.png` });
 
+const calls = n => page.evaluate(n => window.__calls.filter(c => c[0] === n).map(c => c[1]), n);
+/* ---------- news feed ---------- */
+await page.locator('[data-act=nav][data-arg=news]').first().click(); await settle();
+check('News is in the main navigation', await page.locator('#nav [data-arg=news]').count() === 1);
+{
+  const cards = await page.locator('.feed .post').count();
+  check('the feed lists posts from several games', cards >= 8 && cards <= 40);
+  check('the newest post across all games is first', /Stardew festival event/.test(await page.locator('.feed .post').first().innerText()));
+  check('each post names its game and date', /Stardew Valley/.test(await page.locator('.feed .post').first().innerText()) && (await page.locator('.feed .post .cap').allInnerTexts()).every(t => / · /.test(t)));
+  check('the feed asks for news once per game, no more', await page.evaluate(() => { const ids = window.__calls.filter(c => c[0] === 'steam_news' && c[1].count === 8).map(c => c[1].appid); return new Set(ids).size === ids.length && ids.length === 8; }));
+  check('the sidebar lists the games being followed', (await page.locator('#side .row').count()) === 8);
+  await page.screenshot({ path: `${out}/16-news.png` });
+  await page.locator('.libbar').getByRole('tab', { name: 'Patch notes', exact: true }).click(); await settle();
+  check('Patch notes filter keeps only patch posts', (await page.locator('.feed .post').count()) > 0 && (await page.locator('.feed .post .eg-badge').allInnerTexts()).every(t => /Patch notes/.test(t)));
+  await page.locator('.libbar').getByRole('tab', { name: 'Events', exact: true }).click(); await settle();
+  check('Events filter keeps only events', (await page.locator('.feed .post').count()) === 1 && /Stardew festival event/.test(await page.locator('.feed .post').innerText()));
+  await page.locator('.libbar').getByRole('tab', { name: 'All', exact: true }).click(); await settle();
+  check('the news page is idle once loaded', (await idleMutations()) === 0);
+  await page.locator('#side .row', { hasText: 'Hades' }).click(); await settle();
+  check('a followed game opens its page', await page.locator('.gband').count() === 1);
+  check('opening a game after the feed does not ask for its news again', await page.evaluate(() => window.__calls.filter(c => c[0] === 'steam_news' && c[1].appid === 1145360).length === 1));
+  await page.locator('.gband [data-act=back]').click(); await settle();
+}
+
 await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
 await page.keyboard.press('Control+k'); await page.keyboard.type('hades'); await settle();
 check('search filters the library', (await page.locator('.grid .tile').count()) === 1);
@@ -195,7 +232,8 @@ const radius = async () => { for (let i = 0; i < 20; i++) { const r = await page
 await page.locator('[data-act=friends]').first().click(); await settle();
 check('friends sidebar opens', await page.locator('.app.friends-open .fside').isVisible());
 check('content right corner rounds when friends is open', parseFloat(await radius()) > 0);
-check('friends sidebar has no invented people', /needs a Steam sign-in/.test(await page.locator('#fside').innerText()));
+check('friends sidebar has no invented people', /Sign in with Steam/.test(await page.locator('#fside').innerText()) && await page.locator('#fside .row .eg-avatar').count() === 0);
+check('signed out, Steam is never asked for friends', (await page.evaluate(() => window.__calls.filter(c => c[0] === 'steam_friends').length)) === 0);
 const box = await page.locator('#fside').boundingBox(), sheet = await page.locator('.sheet').boundingBox();
 check('sidebar sits right of the content without overlap', box.x >= sheet.x + sheet.width - 20);
 await page.screenshot({ path: `${out}/8-friends.png` });
@@ -248,8 +286,31 @@ check('no credentials reach the page', !/steamLoginSecure|access_token/.test(awa
 check('no cookie or token command is ever invoked', !(await page.evaluate(() => window.__calls.map(c => c[0]).join(' '))).match(/cookie|token/i));
 await page.screenshot({ path: `${out}/11-signed-in.png` });
 
+/* ---------- friends and presence ---------- */
+await page.locator('[data-act=friends]').first().click(); await settle();
+const side = () => page.locator('#fside').innerText();
+check('friends sidebar groups people by what they are doing', /In game · 1[\s\S]*Online · 1[\s\S]*Away · 1[\s\S]*Offline · 23/.test(await side()));
+check('a friend in a game shows which game', /Ada\s*Hades/.test((await side()).replace(/\n+/g, ' ')) );
+check('offline friends show when they were last seen', /Dev\s*Last online 2 h ago/.test((await side()).replace(/\n+/g, ' ')));
+check('friends show their Steam avatars', await page.locator('#fside .eg-avatar.pic').count() >= 4 && /Ada\.jpg/.test(await page.locator('#fside .row').first().innerHTML()));
+check('the offline list is cut off with a way to see the rest', (await page.locator('#fside .row').count()) === 3 + 20 + 2 && /Show 3 more/.test(await side()));
+check('a friend opens their Steam profile', await page.locator('#fside .row', { hasText: 'Ada' }).getAttribute('data-arg') === 'https://steamcommunity.com/profiles/76561198000000001');
+await page.screenshot({ path: `${out}/17-friends.png` });
+await page.locator('#fside').getByRole('button', { name: /Show 3 more/ }).click(); await settle();
+check('Show more lists every offline friend', (await page.locator('#fside .row').count()) === 3 + 23 + 2);
+check('friends were asked for once, with no key in the request', (await calls('steam_friends')).length === 1 && JSON.stringify(await calls('steam_friends')).toLowerCase().indexOf('key') < 0);
+/* a poll that changes nothing leaves the page alone; one that changes something redraws only the sidebar */
+await page.evaluate(() => { document.querySelector('#fside .row').dataset.mark = 'x'; document.querySelector('.sheet').dataset.mark = 'x'; });
+const poll = async () => { await page.evaluate(() => { const real = Date.now.bind(Date); const skew = (window.__skew = (window.__skew || 0) + 61000); Date.now = () => real() + 61000 * 0 + skew; document.dispatchEvent(new Event('visibilitychange')); }); await settle(); };
+await poll();
+check('a poll that finds nothing new leaves the sidebar alone', (await calls('steam_friends')).length === 2 && await page.locator('#fside .row').first().evaluate(e => e.dataset.mark === 'x'));
+await page.evaluate(() => { window.__acct.friendsMore = true; });
+await poll();
+check('a new friend online appears without redrawing the page', /Online · 2/.test(await side()) && /Fay/.test(await side()) && await page.locator('.sheet').evaluate(e => e.dataset.mark === 'x'));
+await page.evaluate(() => { window.__acct.friendsMore = false; });
+
 /* private game details: a clear message instead of an empty library */
-await page.evaluate(() => { window.__acct.scenario = 'private'; });
+await page.evaluate(() => { window.__acct.scenario = 'private'; window.__acct.friends = 'private'; });
 await page.locator('[data-act=account]').click(); await settle();
 check('signed-in menu offers key replace and remove', /Replace your key/.test(await page.locator('.pop').innerText()) && /Remove your key/.test(await page.locator('.pop').innerText()));
 await page.locator('.pop').getByText('Replace your key').click(); await settle();
@@ -258,12 +319,16 @@ check('private game details show a clear message', /Steam didn’t share your ga
 check('the message links to Steam’s privacy settings', await page.locator('.stage [data-arg="https://steamcommunity.com/my/edit/settings"]').count() === 1);
 check('the failed load does not retry in a loop', await page.evaluate(() => new Promise(res => { const n = () => window.__calls.filter(c => c[0] === 'steam_owned_games').length; const a = n(); setTimeout(() => res(n() === a), 1200); })));
 await page.screenshot({ path: `${out}/11d-private.png` });
-await page.evaluate(() => { window.__acct.scenario = 'ok'; });
+check('a private friends list gets a plain message and a link to Steam privacy settings', /Steam didn’t share your friends list/.test(await side()) && await page.locator('#fside [data-arg="https://steamcommunity.com/my/edit/settings"]').count() === 1);
+await page.screenshot({ path: `${out}/17b-friends-private.png` });
+await page.evaluate(() => { window.__acct.scenario = 'ok'; window.__acct.friends = 'ok'; });
 await page.locator('.stage').getByRole('button', { name: 'Try again' }).click(); await page.waitForTimeout(1200);
 check('Try again loads the library once the setting is fixed', (await page.locator('.grid .tile').count()) === 3);
+await page.locator('#fside').getByRole('button', { name: 'Try again' }).click(); await page.waitForTimeout(800);
+check('Try again in the sidebar loads the friends', /Ada/.test(await side()) && !/didn’t share your friends/.test(await side()));
+await page.locator('[data-act=friends]').first().click(); await settle();
 
 /* ---------- sorting, filtering and totals ---------- */
-const calls = n => page.evaluate(n => window.__calls.filter(c => c[0] === n).map(c => c[1]), n);
 const names = async () => (await page.locator('.grid .tile .ct').allInnerTexts()).map(t => t.trim());
 const sortTo = async label => { await page.locator('[data-act=sort]').click(); await settle(); await page.locator('.pop').getByText(label, { exact: true }).click(); await settle(); };
 check('library opens sorted by recently played', JSON.stringify(await names()) === JSON.stringify(['Stardew Valley', 'Hades', 'ELDEN RING']));
@@ -330,6 +395,7 @@ check('removing the key returns to the key prompt', /add your Steam Web API key/
 await page.locator('[data-act=account]').click(); await settle();
 await page.locator('.pop').getByText('Sign out').click(); await settle();
 check('sign out returns the starter library', (await page.locator('.grid .tile').count()) === 12);
+check('sign out empties the friends sidebar', await page.locator('#fside .row .eg-avatar').count() === 0 && !/Ada|Ben/.test(await page.locator('#fside').textContent()));
 check('the starter library has no playtime filters and no playtime sorts', await page.locator('.libbar [data-act=pf]').count() === 0);
 await page.locator('[data-act=sort]').click(); await settle();
 check('starter library sorts by library order or name only', (await page.locator('.pop .eg-dropmenu__item').allInnerTexts()).map(t => t.trim()).join('|') === 'Library order|Name A–Z');
