@@ -9,15 +9,28 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "app": "tauri dev",
-    "app:build": "tauri build"
+    "app:build": "tauri build",
+    "setup:win": "powershell -ExecutionPolicy Bypass -File scripts/windows.ps1",
+    "setup:unix": "sh scripts/setup.sh",
+    "lint": "eslint .",
+    "test:smoke": "node tests/smoke.mjs",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "lint:rust": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
+    "check": "npm run lint && npm run build && npm run test:smoke && npm run lint:rust && npm run test:rust"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "playwright": "^1.66.0",
     "vite": "^8.4.2"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.3"
+  },
+  "engines": {
+    "node": ">=20.19"
   }
 }

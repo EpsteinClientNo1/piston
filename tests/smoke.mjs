@@ -4,13 +4,14 @@
  * data path (invoke -> normalise -> render) runs without a network or a Rust build. Steam image hosts are
  * answered with a generated gradient so the photo layouts are exercised.
  *
- *   npm run build && node tests/smoke.mjs [outDir]
+ *   npm run build && npm run test:smoke [-- outDir]
  *
- * Needs Playwright (`require('playwright')`) and Chromium on the machine; they are not project dependencies.
+ * Needs the Playwright browser once: `npx playwright install chromium` (the playwright package is a dev dependency).
  */
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,7 +19,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const fx = join(root, 'tests', 'fixtures');
-const out = process.argv[2] || '/tmp/piston-shots';
+const out = process.argv[2] || join(tmpdir(), 'piston-shots');
 mkdirSync(out, { recursive: true });
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff' };
@@ -173,7 +174,7 @@ check('sign out returns the starter library', (await page.locator('.grid .tile')
 
 /* ---------- local Steam bridge ---------- */
 const calls = n => page.evaluate(n => window.__calls.filter(c => c[0] === n).map(c => c[1]), n);
-const push = (patch, fn) => page.evaluate(([patch, fn]) => { const b = window.__bridge; const apply = new Function('b', 'app', fn); apply(b, (id) => b.apps.find(a => a.appid === id)); window.__emit('steam-bridge-changed', b); }, [patch, fn]);
+const push = (_unused, fn) => page.evaluate(([, fn]) => { const b = window.__bridge; const apply = new Function('b', 'app', fn); apply(b, (id) => b.apps.find(a => a.appid === id)); window.__emit('steam-bridge-changed', b); }, [null, fn]);
 await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
 check('an installed game is marked on its tile', await page.locator('.grid .tile:has-text("Hades") .inst-ok').count() === 1);
 check('a game that is not installed has no marker', await page.locator('.grid .tile:has-text("ELDEN RING") .inst').count() === 0);
@@ -239,5 +240,14 @@ check('no Steam: no Installed set is offered', !/Installed/.test(await page.loca
 
 await page.locator('.tile .playfab').first().click({ force: true }).catch(() => {});
 check('no page errors', errors.length === 0); if (errors.length) console.log(errors);
+/* plain browser (no Tauri): sign-in must say it needs the desktop app instead of failing quietly */
+{ const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx2.route(/steamstatic\.com/, r => r.fulfill({ status: 204 }));
+  const p2 = await ctx2.newPage(); await p2.goto(base); await p2.waitForTimeout(500);
+  await p2.locator('[data-act=account]').click(); await p2.waitForTimeout(300);
+  const menu = await p2.locator('.pop').innerText();
+  check('browser mode explains sign-in needs the desktop app', /needs the desktop app/i.test(menu) && !(await p2.getByRole('menuitem', { name: 'Sign in with Steam' }).count()));
+  check('browser mode library caption points to npm run app', /npm run app/.test(await p2.locator('.stage').innerText()));
+  await p2.screenshot({ path: `${out}/12-browser-signin.png` }); await ctx2.close(); }
 await browser.close(); server.close();
 process.exit(fails.length ? 1 : 0);

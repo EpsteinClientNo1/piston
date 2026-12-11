@@ -1,5 +1,5 @@
 import { S } from '../state.js';
-import { esc, nf, dateLabel } from '../lib/util.js';
+import { esc, nf, dateLabel, inTauri } from '../lib/util.js';
 import { ic, btn, ibtn, row, art, mini, stat } from '../ui/kit.js';
 import { favs } from '../data/library.js';
 import { ids, recentIds, isOwned } from '../data/source.js';
@@ -73,7 +73,7 @@ export const library = {
     return `<div class="page">
       ${hero}${shelf}
       <div class="head" style="${hero || shelf ? '' : 'margin-top:0'}"><h2 class="t2">${S.q ? `Results for “${esc(S.q)}”` : SETNAMES[S.set]}</h2></div>
-      ${isOwned() || S.q || S.set !== 'all' ? '' : `<p class="cap" style="margin:-6px 0 14px">A starter library of public Steam games. Sign in with Steam from the account button to see your own.</p>`}
+      ${isOwned() || S.q || S.set !== 'all' ? '' : `<p class="cap" style="margin:-6px 0 14px">A starter library of public Steam games. ${inTauri() ? 'Sign in with Steam from the account button to see your own.' : 'Signing in needs the desktop app: run npm run app.'}</p>`}
       ${l.length ? `<div class="grid">${shown.map(tile).join('')}</div>${l.length > shown.length ? `<div class="actions" style="justify-content:center;margin-top:24px">${btn(`Show more · ${l.length - shown.length} left`, { variant: 'raised', act: 'showmore' })}</div>` : ''}` : notice(['Nothing here', S.q ? 'No games match this search.' : S.set === 'fav' ? 'Favourite a game from its page and it will show up here.' : S.set === 'installed' ? 'Steam has no installed games on this device yet.' : 'No games yet.'])}
     </div>`;
   },

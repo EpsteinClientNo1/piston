@@ -1,7 +1,7 @@
 /* App shell: header, sidebar, stage, popovers, toasts and every data-act handler. */
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { S, go as push, back, forward } from './state.js';
-import { $, $$, esc, inTauri } from './lib/util.js';
+import { $, $$, inTauri } from './lib/util.js';
 import { ic, ibtn, tabs, profileAvatar } from './ui/kit.js';
 import { acct, restore, signIn, signOut, signedIn } from './data/account.js';
 import { add, toggleFav, touch, remove } from './data/library.js';
@@ -65,10 +65,10 @@ function syncDl() {
 }
 
 /* ------------------------------------------------------------ toasts and popovers */
-function toast(title, text) {
+function toast(title, text, ms = 3200) {
   const t = E.Toast({ title, text, tone: 'neutral' });
   $('.toasts').append(t);
-  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3200);
+  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, ms);
 }
 let pop = null;
 const closePop = () => { if (pop) { pop.remove(); pop = null; } };
@@ -154,7 +154,9 @@ const ACT = {
     const web = (label, icon, url) => ({ label, icon, onSelect: () => openExternal(url) });
     const sections = [];
     if (signedIn()) sections.push({ label: acct.profile.name, items: [{ label: 'View Steam profile', icon: 'user-round', onSelect: () => openExternal(`https://steamcommunity.com/profiles/${acct.profile.steamid}`) }] });
+    else if (!inTauri()) sections.push({ label: 'Sign-in needs the desktop app', items: [{ label: 'Run npm run app', icon: 'log-in', disabled: true }] });
     else sections.push({ items: [{ label: acct.status === 'signing' ? 'Sign-in window open…' : 'Sign in with Steam', icon: 'log-in', disabled: acct.status === 'signing', onSelect: ACT.signin }] });
+    if (acct.lastError && !signedIn()) sections.push({ label: 'Last sign-in error', items: [{ label: acct.lastError.slice(0, 160), icon: 'circle-help', disabled: true }] });
     sections.push({ label: 'Opens on the web', items: [
       web('Account details', 'user-round', 'https://store.steampowered.com/account/'),
       web('Purchase history', 'history', 'https://store.steampowered.com/account/history/'),
@@ -165,11 +167,11 @@ const ACT = {
   },
   /* Steam's own login page opens in a separate window; the password never touches this UI. */
   signin: async () => {
-    if (!inTauri()) { toast('Sign-in needs the desktop app', 'Run it with npm run app.'); return; }
+    if (!inTauri()) { toast('Sign-in needs the desktop app', 'The browser view at localhost cannot open Steam’s login window. Run npm run app.', 8000); return; }
     if (acct.status === 'signing') return;
     toast('Steam sign-in opened', 'Finish signing in in the new window.');
-    try { await signIn(); renderAccount(); toast('Signed in', acct.profile.name + (acct.profile.persisted ? '' : ' · for this session only')); }
-    catch (e) { renderAccount(); toast('Couldn’t sign in', String((e && e.message) || e)); }
+    try { await signIn(); acct.lastError = ''; renderAccount(); toast('Signed in', acct.profile.name + (acct.profile.persisted ? '' : ' · for this session only')); }
+    catch (e) { acct.lastError = String((e && e.message) || e); renderAccount(); toast('Couldn’t sign in', acct.lastError, 12000); }
     render();
   },
   signout: async () => { await signOut(); renderAccount(); S.game = null; S.shown = 60; render(); toast('Signed out', 'Back to the starter library.'); },
