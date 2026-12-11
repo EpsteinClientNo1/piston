@@ -112,6 +112,28 @@ pub fn parse_owned(v: &Value) -> Result<Vec<Value>, ApiError> {
     ))
 }
 
+/// `GetPlayerSummaries` for several people at once (Steam takes up to 100 ids): `steamid` and display name for each
+/// profile Steam returned. Ids Steam does not know are simply absent.
+pub fn parse_names(v: &Value) -> Vec<Value> {
+    v["response"]["players"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| {
+                    let id = p["steamid"].as_str().filter(|i| valid_steamid(i))?;
+                    let name = p["personaname"].as_str().filter(|n| !n.is_empty())?;
+                    Some(json!({ "steamid": id, "name": name }))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub async fn player_names(client: &SteamClient, base: &str, key: &str, ids: &[String]) -> Result<Vec<Value>, ApiError> {
+    let url = format!("{base}/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={}&format=json", ids.join(","));
+    Ok(parse_names(&client.fetch_json(&url).await?))
+}
+
 pub async fn player_summary(client: &SteamClient, base: &str, key: &str, steamid: &str) -> Result<Summary, ApiError> {
     let url = format!("{base}/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={steamid}&format=json");
     parse_summary(&client.fetch_json(&url).await?)
@@ -125,6 +147,17 @@ pub async fn owned_games(client: &SteamClient, base: &str, key: &str, steamid: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_skip_bad_ids_and_empty_names() {
+        let v = json!({"response":{"players":[
+            {"steamid":"76561198000000001","personaname":"Lender"},
+            {"steamid":"nope","personaname":"X"},
+            {"steamid":"76561198000000002","personaname":""},
+        ]}});
+        assert_eq!(parse_names(&v), vec![json!({"steamid":"76561198000000001","name":"Lender"})]);
+        assert!(parse_names(&json!({})).is_empty());
+    }
 
     #[test]
     fn key_format() {

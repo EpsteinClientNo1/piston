@@ -82,6 +82,7 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
         st.hasKey = true; return profile(true);
       }
       if (cmd === 'steam_remove_api_key') { st.hasKey = false; return profile(false); }
+      if (cmd === 'steam_player_names') return (a.ids || []).includes('76561198000000001') ? [{ steamid: '76561198000000001', name: 'Dad' }] : [];
       if (cmd === 'steam_owned_games') {
         if (!st.hasKey) throw { code: 'no_key', message: 'Add your Steam Web API key to load your games.' };
         if (st.scenario === 'private') throw { code: 'private', message: 'Steam didn’t share your game list. Set “Game details” to Public in your Steam privacy settings.' };
@@ -395,6 +396,29 @@ await push(null, `b.running = true; for (const a of b.apps.filter(a => a.appid !
 await settle();
 check('a finished download clears the pill and lists the game as recently updated', !(await page.locator('#dlpill').isVisible()) && /Recently installed or updated[\s\S]*Hades/.test(await page.locator('.stage').innerText()));
 await page.screenshot({ path: `${out}/14-recent.png` });
+
+/* Family: installed games whose manifest names another account. Valve documents no family API, so nothing else is read. */
+await page.evaluate(() => { window.__acct.hasKey = true; });
+await page.locator('[data-act=account]').click(); await settle();
+await page.locator('.pop', { hasText: 'Sign in with Steam' }).getByText('Sign in with Steam').click(); await page.waitForTimeout(800);
+await push(null, `b.apps.push({ ...app(1145360), appid: 620, name: 'Portal 2', lastOwner: '76561198000000001' });
+  app(413150).lastOwner = '76561198000000000'; app(1145360).lastOwner = '76561198000000001';`);
+await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
+check('Family appears once signed in with Steam installed, counting only borrowed games', /Family\s*1/.test((await page.locator('#side').innerText()).replace(/\n/g, ' ')));
+await page.locator('#side').getByText('Family').click(); await settle();
+check('Family lists the borrowed game, not your own or one you own', /Portal 2/.test(await page.locator('.grid').textContent()) && await page.locator('.grid .tile').count() === 1);
+check('the tile names the owner from Steam, not a guess', /Shared by Dad/.test(await page.locator('.grid .tile').innerText()));
+check('owner names are asked for with well-formed ids only', JSON.stringify(await calls('steam_player_names')).includes('76561198000000001'));
+check('the page is honest that Steam has no family API', /publishes no way for apps to list a family library/.test(await page.locator('.stage').innerText()));
+check('a borrowed game plays through Steam', await page.locator('.grid .tile .playfab').getAttribute('data-act') === 'play');
+await page.screenshot({ path: `${out}/16-family.png` });
+await push(null, `b.apps.splice(b.apps.findIndex(a => a.appid === 620), 1);`); await settle();
+check('with no borrowed games the page says so and still offers Steam', /None of the installed games/.test(await page.locator('.stage').innerText()) && await page.locator('.stage [data-act=steammain]').count() >= 1);
+await page.locator('#side').getByText('All games').click(); await settle();
+await page.locator('[data-act=account]').click(); await settle();
+await page.locator('.pop').getByText('Sign out').click(); await settle();
+check('Family is not offered when signed out', !/Family/.test(await page.locator('#side').innerText()));
+await page.locator('[data-act=nav][data-arg=downloads]').first().click(); await settle();
 
 /* Steam missing, and a bridge that does not answer, are calm states */
 await push(null, `b.installed = false; b.installPath = ''; b.apps.length = 0; b.libraries.length = 0;`); await settle();

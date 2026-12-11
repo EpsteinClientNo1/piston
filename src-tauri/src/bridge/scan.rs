@@ -57,6 +57,8 @@ pub struct InstalledApp {
     pub size_on_disk: u64,
     pub last_updated: u64,
     pub build_id: u64,
+    /// the manifest's `LastOwner` as text (a SteamID64 does not fit a JS number), empty when absent
+    pub last_owner: String,
     pub target_build_id: u64,
     pub bytes_to_download: u64,
     pub bytes_downloaded: u64,
@@ -237,6 +239,7 @@ impl Scanner {
                     size_on_disk: m.size_on_disk,
                     last_updated: m.last_updated,
                     build_id: m.build_id,
+                    last_owner: if m.last_owner == 0 { String::new() } else { m.last_owner.to_string() },
                     target_build_id: m.target_build_id,
                     bytes_to_download: m.bytes_to_download,
                     bytes_downloaded: m.bytes_downloaded,
