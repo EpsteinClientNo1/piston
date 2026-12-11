@@ -6,13 +6,15 @@ A streamlined desktop client for Steam, built with [Tauri 2](https://tauri.app) 
 
 **Use the desktop app for anything that needs an account.** Signing in with Steam opens Steam's login page in its own window and reads the session in Rust, which a browser tab cannot do. `npm run dev` is only a quick look at the layout with live public Steam data; in it the account menu says "Sign-in needs the desktop app".
 
-**Windows, one command** (installs Node.js, the C++ Build Tools and Rust through winget if missing, then starts the app):
+**One command, per system.** Each script installs what is missing, runs `npm install` and starts the desktop app. The first build compiles Tauri and takes several minutes.
 
-```powershell
-npm run setup:win
-```
+| System | Command | What it installs |
+| --- | --- | --- |
+| Windows 10/11 | `npm run setup:win` | Node.js, the C++ Build Tools and Rust through winget. WebView2 is already part of Windows. If it installs something it asks you to open a new terminal and run the same command again. |
+| macOS | `npm run setup:unix` | The Xcode command line tools if missing, and Rust through rustup. |
+| Linux (apt, dnf, pacman) | `npm run setup:unix` | The WebKitGTK, GTK, OpenSSL, librsvg and D-Bus development packages (asks for sudo), and Rust through rustup. |
 
-If it installs something it asks you to open a new terminal and run the same command again. The first build takes several minutes. WebView2 is already part of Windows 10 and 11. Not tested on a real Windows machine yet, so if it trips, the manual route is the [Tauri prerequisites](https://tauri.app/start/prerequisites/) followed by `npm install` and `npm run app`.
+Node.js 20.19 or newer must already be installed on macOS and Linux (the script checks and stops with a message if not). The Linux path is exercised by CI; the Windows and macOS scripts are not tested on real machines yet, so if one trips, the manual route is the [Tauri prerequisites](https://tauri.app/start/prerequisites/) followed by the commands below.
 
 ```sh
 npm install
@@ -20,8 +22,6 @@ npm run app        # desktop window with hot reload (needs Rust and the Tauri pr
 npm run app:build  # installers
 npm run dev        # the UI alone in a browser at http://localhost:1420, live Steam data through the Vite dev server
 ```
-
-Linux needs `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libssl-dev` and `librsvg2-dev`, plus a C compiler (the credential store builds libdbus). See the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for other systems.
 
 In the browser, `npm run dev` skips Rust: the same three Steam calls go through a Vite proxy (`vite.config.js`), links open in new tabs and `steam://` links need a protocol handler. Use `npm run app` for the real thing.
 
@@ -70,6 +70,16 @@ Piston never sees a password. "Sign in with Steam" opens Steam's own login page 
 ## Checks
 
 ```sh
-npm run build && node tests/smoke.mjs   # needs Playwright and Chromium on the machine
-cargo test --manifest-path src-tauri/Cargo.toml
+npm run check      # everything below, in CI's order
+npm run lint       # ESLint on the web UI (errors fail, unused variables only warn)
+npm run build
+npm run test:smoke # browser smoke test; run `npx playwright install chromium` once first
+npm run lint:rust  # cargo clippy, warnings are errors
+npm run test:rust
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the same steps on Linux, Windows and macOS for every push to `main` and every pull request. Rust code is not auto-formatted yet; do not run `cargo fmt` on files you are not otherwise changing.
+
+## Contributing and licence
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). No licence has been chosen for Piston yet, so until one is added the code is all rights reserved. The vendored UI bundle (`src/vendor/enigma`), the icons in `src-tauri/icons` and the fonts are awaiting a licence check before any public release.
