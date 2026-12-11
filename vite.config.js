@@ -16,5 +16,8 @@ export default defineConfig({
       '/steam-api': { target: API, changeOrigin: true, rewrite: p => p.replace(/^\/steam-api/, '') },
     },
   },
-  build: { target: 'es2022', sourcemap: false },
+  /* The web view is the system's: WebView2 (Chromium) on Windows, WKWebView on macOS 11+, WebKitGTK 2.40+ on Linux. The
+   styles use color-mix(), which needs Safari 16.2 or WebKitGTK 2.40. Tauri's guidance: Chromium 105 on Windows, Safari
+   elsewhere, so the build emits syntax those web views can run. */
+build: { target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari15', sourcemap: false },
 });

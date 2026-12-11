@@ -222,7 +222,7 @@ const ACT = {
     try {
       await signIn(); acct.lastError = ''; renderAccount();
       if (needsKey()) { toast('Signed in', 'One more step: add your Steam Web API key to see your games.'); keyDialog(); }
-      else toast('Signed in', acct.profile.name + (acct.profile.persisted ? '' : ' · for this session only'));
+      else toast('Signed in', acct.profile.name + (acct.profile.persisted ? '' : ` · for this session only, ${acct.profile.store} couldn’t be reached`));
     } catch (e) { acct.lastError = fail(e).message; renderAccount(); toast('Couldn’t sign in', acct.lastError); }
     render();
   },
@@ -268,8 +268,9 @@ function keyDialog() {
   input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('autocapitalize', 'off'); input.setAttribute('aria-label', 'Steam Web API key');
   const err = document.createElement('p'); err.className = 'cap key-err'; err.setAttribute('role', 'alert'); err.hidden = true;
   const help = document.createElement('div');
-  help.innerHTML = `<p class="cap">Steam gives every account a free key. Create yours on Steam’s page (accounts with a limited status can’t; type any domain name it asks for, such as localhost), then paste it here. Piston keeps it in your system’s credential store and only ever sends it to Steam.</p>
+  help.innerHTML = `<p class="cap">Steam gives every account a free key. Create yours on Steam’s page (accounts with a limited status can’t; type any domain name it asks for, such as localhost), then paste it here. Piston keeps it in <span class="store"></span> and only ever sends it to Steam.</p>
     <div class="actions" style="margin-top:8px">${btn('Get a key on Steam', { variant: 'ghost', act: 'open', arg: 'https://steamcommunity.com/dev/apikey' })}</div>`;
+  help.querySelector('.store').textContent = acct.profile ? acct.profile.store : 'your system’s credential store';
   const dlg = document.createElement('dialog'); dlg.className = 'eg-modal key-dlg';
   const d = E.Dialog({
     title: acct.profile && acct.profile.hasKey ? 'Replace your Web API key' : 'Add your Steam Web API key',

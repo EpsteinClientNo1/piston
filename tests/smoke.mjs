@@ -84,7 +84,7 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState, plusD
       if (cmd === 'steam_bridge_open') return { steamInstalled: window.__bridge.installed, steamRunning: window.__bridge.running };
       /* test-only account data; the real values come from Steam through Rust. Errors have the shape Rust sends. */
       const KEY = 'ABCDEF0123456789ABCDEF0123456789';
-      const profile = hasKey => ({ steamid: '76561198000000000', name: hasKey ? 'Test Player' : 'Steam user', avatar: hasKey ? 'https://avatars.steamstatic.com/test_full.jpg' : '', persisted: true, hasKey });
+      const profile = hasKey => ({ steamid: '76561198000000000', name: hasKey ? 'Test Player' : 'Steam user', avatar: hasKey ? 'https://avatars.steamstatic.com/test_full.jpg' : '', persisted: true, hasKey, store: 'the macOS Keychain' });
       const st = window.__acct || (window.__acct = { hasKey: false, scenario: 'ok' });
       if (cmd === 'steam_session') return null;
       if (cmd === 'steam_sign_in') return profile(st.hasKey);
@@ -419,6 +419,7 @@ await page.locator('.pop', { hasText: 'Sign in with Steam' }).getByText('Sign in
 check('key dialog opens after sign-in', await page.locator('dialog.key-dlg[open]').count() === 1);
 check('nothing but the key field is asked for', await page.locator('dialog.key-dlg input').count() === 1 && await page.locator('dialog.key-dlg input').getAttribute('type') === 'password');
 check('dialog links to Steam’s own key page', (await page.locator('dialog.key-dlg [data-arg="https://steamcommunity.com/dev/apikey"]').count()) === 1);
+check('dialog names this system’s credential store', /keeps it in the macOS Keychain and only/.test((await page.locator('dialog.key-dlg').innerText()).replace(/\s+/g, ' ')));
 await page.screenshot({ path: `${out}/11a-key-dialog.png` });
 await page.locator('dialog.key-dlg input').fill('not a key'); await page.getByRole('button', { name: 'Save key' }).click(); await settle();
 check('a malformed key is refused with a plain message', /32 letters and digits/.test(await page.locator('dialog.key-dlg').innerText()));

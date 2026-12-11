@@ -65,9 +65,32 @@ pub fn url(action: Action, appid: Option<u32>) -> Result<String, String> {
     })
 }
 
+/// What to tell the person when the system refused to open a `steam://` link. Which program owns that link scheme is
+/// the system's business: Steam registers itself the first time it runs, so the usual fix is to start it once.
+pub fn open_failure_hint(os: super::locate::Os, steam_installed: bool) -> &'static str {
+    use super::locate::Os;
+    match (os, steam_installed) {
+        (_, false) => "Steam doesn't seem to be installed on this device.",
+        (Os::Linux, true) => "Linux has no program set for steam:// links. Start Steam once so it registers itself, and check that xdg-utils is installed.",
+        (Os::MacOs, true) => "macOS has no app set for steam:// links. Open Steam once so it registers itself.",
+        (Os::Windows, true) => "Windows has no program set for steam:// links. Start Steam once so it registers itself.",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failure_hints_name_the_system_and_the_fix() {
+        use crate::bridge::locate::Os;
+        assert!(open_failure_hint(Os::Linux, true).contains("xdg-utils"));
+        assert!(open_failure_hint(Os::MacOs, true).starts_with("macOS"));
+        assert!(open_failure_hint(Os::Windows, true).starts_with("Windows"));
+        for os in [Os::Linux, Os::MacOs, Os::Windows] {
+            assert!(open_failure_hint(os, false).contains("isn't installed") || open_failure_hint(os, false).contains("doesn't seem to be installed"));
+        }
+    }
 
     #[test]
     fn builds_the_documented_links() {

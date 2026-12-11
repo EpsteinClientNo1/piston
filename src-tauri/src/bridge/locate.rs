@@ -1,7 +1,11 @@
 //! Finding the Steam client's files: the install folder and every library folder.
 //!
 //! Read only. On Windows the install path comes from the registry values Steam itself keeps there; elsewhere from the
-//! folders Steam installs to. A folder counts as a Steam install when it holds a `steamapps` folder.
+//! folders Steam installs to (macOS: Application Support; Linux: the XDG data folder, the `~/.steam` links Steam makes,
+//! and the Flatpak and Snap folders). A folder counts as a Steam install when it holds a `steamapps` folder.
+//!
+//! `PISTON_STEAM_DIR` names a Steam folder explicitly. It is tried first on every system, for installs in places no
+//! default covers (a custom Flatpak data folder, a second Steam on another drive) and for choosing between two installs.
 
 use std::path::{Path, PathBuf};
 
@@ -31,6 +35,10 @@ impl Os {
 #[derive(Debug, Clone, Default)]
 pub struct Hints {
     pub home: Option<PathBuf>,
+    /// Linux: `$XDG_DATA_HOME`, where native Steam installs when it is set
+    pub xdg_data: Option<PathBuf>,
+    /// `PISTON_STEAM_DIR`: a Steam folder the person chose
+    pub forced: Option<PathBuf>,
     /// Windows: values Steam keeps in the registry (`SteamPath`, `InstallPath`)
     pub registry: Vec<PathBuf>,
     /// Windows: `%ProgramFiles(x86)%` and `%ProgramFiles%`
@@ -41,7 +49,9 @@ impl Hints {
     pub fn gather() -> Hints {
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).filter(|p| p.is_absolute());
         let program_files = ["ProgramFiles(x86)", "ProgramFiles"].iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
-        Hints { home, registry: registry_paths(), program_files }
+        /* the XDG spec says a relative $XDG_DATA_HOME must be ignored; the same goes for a relative override */
+        let abs = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+        Hints { home, xdg_data: abs("XDG_DATA_HOME"), forced: abs("PISTON_STEAM_DIR"), registry: registry_paths(), program_files }
     }
 }
 
@@ -71,6 +81,7 @@ fn registry_paths() -> Vec<PathBuf> {
 /// Where a Steam install may live on this OS, most likely first.
 pub fn candidates(os: Os, h: &Hints) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
+    out.extend(h.forced.iter().cloned());
     match os {
         Os::Windows => {
             out.extend(h.registry.iter().cloned());
@@ -84,6 +95,9 @@ pub fn candidates(os: Os, h: &Hints) -> Vec<PathBuf> {
             }
         }
         Os::Linux => {
+            if let Some(xdg) = &h.xdg_data {
+                out.push(xdg.join("Steam"));
+            }
             if let Some(home) = &h.home {
                 out.push(home.join(".steam/steam"));
                 out.push(home.join(".local/share/Steam"));
@@ -213,6 +227,7 @@ mod tests {
             home: Some("/home/me".into()),
             registry: vec![r"d:/steam".into()],
             program_files: vec![r"C:\Program Files (x86)".into()],
+            ..Hints::default()
         };
         let win = candidates(Os::Windows, &h);
         assert_eq!(win[0], PathBuf::from("d:/steam"), "the registry wins on Windows");
@@ -224,6 +239,19 @@ mod tests {
         assert!(lin.contains(&PathBuf::from("/home/me/.var/app/com.valvesoftware.Steam/.local/share/Steam")), "Flatpak");
         assert!(lin.contains(&PathBuf::from("/home/me/snap/steam/common/.local/share/Steam")), "Snap");
         assert!(candidates(Os::Linux, &Hints::default()).is_empty(), "no home, nothing to guess");
+    }
+
+    #[test]
+    fn linux_honours_xdg_data_home_and_the_override_wins_everywhere() {
+        let h = Hints { home: Some("/home/me".into()), xdg_data: Some("/data/xdg".into()), forced: Some("/games/steam".into()), ..Hints::default() };
+        for os in [Os::Windows, Os::MacOs, Os::Linux] {
+            assert_eq!(candidates(os, &h)[0], PathBuf::from("/games/steam"), "{os:?}: the explicit folder is tried first");
+        }
+        let lin = candidates(Os::Linux, &Hints { forced: None, ..h.clone() });
+        assert_eq!(lin[0], PathBuf::from("/data/xdg/Steam"));
+        assert!(lin.contains(&PathBuf::from("/home/me/.local/share/Steam")), "the default stays as a fallback");
+        let mac = candidates(Os::MacOs, &Hints { forced: None, ..h });
+        assert_eq!(mac, vec![PathBuf::from("/home/me/Library/Application Support/Steam")], "XDG means nothing on macOS");
     }
 
     #[test]

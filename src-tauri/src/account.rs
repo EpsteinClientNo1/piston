@@ -100,9 +100,22 @@ pub struct Profile {
     persisted: bool,
     /// whether a Web API key is saved. The key itself is never sent to the UI.
     has_key: bool,
+    /// what this system calls the place the SteamID and key are kept, for messages ("macOS Keychain")
+    store: &'static str,
 }
 
 /* ---------- credential store (best effort) ---------- */
+
+/// The credential store `keyring` talks to on this system, named as the person knows it.
+pub const fn store_name() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "the macOS Keychain"
+    } else if cfg!(windows) {
+        "Windows Credential Manager"
+    } else {
+        "the desktop's Secret Service (GNOME Keyring, KWallet)"
+    }
+}
 
 fn entry(name: &str) -> Option<keyring::Entry> {
     keyring::Entry::new(SERVICE, name).ok()
@@ -130,14 +143,14 @@ fn purge_legacy(acct: &Account) {
 /* ---------- profile ---------- */
 
 fn generic(steamid: &str, persisted: bool, has_key: bool) -> Profile {
-    Profile { steamid: steamid.to_string(), name: "Steam user".into(), avatar: String::new(), persisted, has_key }
+    Profile { steamid: steamid.to_string(), name: "Steam user".into(), avatar: String::new(), persisted, has_key, store: store_name() }
 }
 
 /// Name and avatar need the key. Without one, or if Steam can't be reached, the profile is the plain SteamID.
 async fn profile_of(client: &SteamClient, base: &str, id: &str, key: Option<&str>, persisted: bool) -> Profile {
     let Some(key) = key else { return generic(id, persisted, false) };
     match webapi::player_summary(client, base, key, id).await {
-        Ok(s) => Profile { steamid: id.to_string(), name: s.name, avatar: s.avatar, persisted, has_key: true },
+        Ok(s) => Profile { steamid: id.to_string(), name: s.name, avatar: s.avatar, persisted, has_key: true, store: store_name() },
         Err(_) => generic(id, persisted, true),
     }
 }
@@ -220,7 +233,7 @@ pub async fn steam_save_api_key(acct: State<'_, Account>, client: State<'_, Stea
     acct.held.lock().unwrap().key = Some(ApiKey(key.clone()));
     keep(KEY_ENTRY, &key);
     keep(ID_ENTRY, &id);
-    Ok(Profile { steamid: id, name: s.name, avatar: s.avatar, persisted: persisted_now(&acct), has_key: true })
+    Ok(Profile { steamid: id, name: s.name, avatar: s.avatar, persisted: persisted_now(&acct), has_key: true, store: store_name() })
 }
 
 /// Forget the key but stay signed in.
@@ -276,7 +289,7 @@ mod tests {
 
     #[test]
     fn profile_never_carries_the_key() {
-        let p = Profile { steamid: "76561198000000000".into(), name: "N".into(), avatar: String::new(), persisted: true, has_key: true };
+        let p = Profile { steamid: "76561198000000000".into(), name: "N".into(), avatar: String::new(), persisted: true, has_key: true, store: store_name() };
         let json = serde_json::to_string(&p).unwrap();
         assert!(json.contains("\"hasKey\":true"));
         assert!(!json.to_lowercase().contains("\"key\""));

@@ -1,0 +1,137 @@
+name: Bundles
+
+# Builds the installers for macOS and Linux with `tauri build` and keeps them as workflow artifacts. They are NOT signed or
+# notarized: no secret is used anywhere in this file. A Mac that downloads one has to approve it by hand (see
+# "Unsigned builds" in the README). Signing and notarization belong to the release pipeline (plan milestone 7 / 10).
+#
+# Runs when the build setup changes, on main, on a version tag, and on demand ("Run workflow" in the Actions tab).
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "src-tauri/**"
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.js"
+      - ".github/workflows/bundle.yml"
+  pull_request:
+    paths:
+      - "src-tauri/**"
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.js"
+      - ".github/workflows/bundle.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bundle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Bundle (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest Ubuntu runner on purpose: an AppImage and a deb only run on systems whose glibc is at least as new as
+          # the one they were built against. 22.04 (glibc 2.35, WebKitGTK 4.1) keeps that floor low.
+          - name: linux-x64
+            os: ubuntu-22.04
+            target: ""
+            bundles: deb,rpm,appimage
+            dir: src-tauri/target/release/bundle
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+            dir: src-tauri/target/aarch64-apple-darwin/release/bundle
+          # Built on the same Apple-silicon runner by cross-compiling, which Tauri supports. Not run here.
+          - name: macos-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+            dir: src-tauri/target/x86_64-apple-darwin/release/bundle
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.name }}
+
+      - name: Install Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev librsvg2-dev libdbus-1-dev libayatana-appindicator3-dev patchelf rpm file xdg-utils
+
+      - run: npm ci
+
+      - name: Build the bundles
+        shell: bash
+        env:
+          # linuxdeploy (inside the AppImage bundler) is itself an AppImage, and runners have no FUSE
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            npm run app:build -- --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"
+          else
+            npm run app:build -- --bundles "${{ matrix.bundles }}"
+          fi
+
+      - name: Collect the installers
+        shell: bash
+        run: |
+          mkdir -p out
+          cd "${{ matrix.dir }}"
+          for f in deb/*.deb rpm/*.rpm appimage/*.AppImage dmg/*.dmg; do
+            [ -f "$f" ] && cp "$f" "$GITHUB_WORKSPACE/out/"
+          done
+          # an .app is a folder with executable files: zip it with ditto so permissions and signatures survive the upload
+          if [ -d macos/Piston.app ]; then
+            ditto -c -k --keepParent macos/Piston.app "$GITHUB_WORKSPACE/out/Piston-${{ matrix.name }}.app.zip"
+          fi
+          cd "$GITHUB_WORKSPACE/out"
+          ls -l
+          if command -v sha256sum >/dev/null; then sha256sum * > SHA256SUMS.txt; else shasum -a 256 * > SHA256SUMS.txt; fi
+          cat SHA256SUMS.txt
+
+      - name: Check what was built
+        shell: bash
+        run: |
+          n=$(ls out | grep -vc SHA256SUMS)
+          [ "$n" -ge 1 ] || { echo "no installer was produced"; exit 1; }
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            # the .app must at least carry an (ad hoc) signature, or Apple-silicon Macs refuse to start it
+            codesign --verify --verbose=2 "${{ matrix.dir }}/macos/Piston.app"
+            codesign -dv "${{ matrix.dir }}/macos/Piston.app" 2>&1 | grep -E "Signature|Authority|TeamIdentifier" || true
+          fi
+
+      - name: Keep the installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: piston-${{ matrix.name }}-unsigned
+          path: out/*
+          if-no-files-found: error
+          retention-days: 14
