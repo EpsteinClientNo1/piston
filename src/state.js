@@ -1,5 +1,5 @@
 /* View state and history. The shell re-renders after every change; state itself stays plain data. */
-export const S = { view: 'library', set: 'all', game: null, gtab: 'overview', app: null, q: '', sq: '', spec: false, storeSec: null, shown: 60, sort: 'default', pf: 'all', af: 'all', asort: 'steam' };
+export const S = { view: 'library', set: 'all', game: null, gtab: 'overview', app: null, q: '', sq: '', spec: false, storeSec: null, shown: 60, sort: 'default', pf: 'all', af: 'all', asort: 'steam', fmore: false, nf: 'all' };
 
 /* the sort order is kept between runs; a filter is a view of the moment, so it starts at All */
 const VIEW_KEY = 'piston.libview.v1';

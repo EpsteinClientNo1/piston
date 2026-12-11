@@ -17,12 +17,14 @@ import { store, storeSearchInput } from './views/store.js';
 import { downloads, patchLive } from './views/downloads.js';
 import { gm } from './data/model.js';
 import { version } from './data/version.js';
+import { news } from './views/news.js';
 import { friendsSide } from './views/friends.js';
+import { syncFriends, onFriends, retryFriends } from './data/friends.js';
 
 const E = window.EnigmaDS;
-const VIEWS = { library, store, downloads };
+const VIEWS = { library, news, store, downloads };
 /* Downloads is not a tab: its page is reached only through the progress ring in the header, which exists while Steam is downloading */
-const NAV = [['library', 'Library'], ['store', 'Store']];
+const NAV = [['library', 'Library'], ['news', 'News'], ['store', 'Store']];
 
 /* ------------------------------------------------------------ rendering */
 let token = 0, scheduled = 0;
@@ -117,6 +119,7 @@ async function handoff(action, id) {
     if (action === 'play') toast(r.steamRunning ? 'Handing ' + title + ' to Steam' : 'Starting Steam', r.steamRunning ? 'Steam launches the game' : 'Steam opens, then launches ' + title);
     else if (action === 'install') toast('Install handed to Steam', 'Steam shows its install dialog for ' + title + '.' + starting);
     else if (action === 'uninstall') toast('Steam will ask you to confirm', 'Nothing is removed until you confirm in Steam.' + starting);
+    else if (action === 'details') toast('Showing ' + title + ' in Steam', 'Steam opens its library page for the game.' + starting);
     else if (action === 'main') toast('Starting Steam', 'It will appear in a moment.');
   } catch (e) { toast('Couldn’t reach Steam', String((e && e.message) || e).slice(0, 160)); }
 }
@@ -235,6 +238,9 @@ const ACT = {
     const items = Object.entries(SORTS).filter(([, v]) => owned || v[1]).map(([k, v]) => ({ label: v[owned ? 0 : 1], value: k, checked: k === now, onSelect: () => { S.sort = k; S.shown = 60; saveView(); render({ keepScroll: true }); } }));
     openPop(E.Menu({ sections: [{ items }], onSelect: closePop, onClose: closePop }), el);
   },
+  nf: f => { S.nf = f; render({ keepScroll: true }); },
+  fmore: () => { S.fmore = true; renderFriends(); },
+  retryfriends: () => { retryFriends(); },
   af: f => { S.af = f; S.shown = 60; render({ keepScroll: true }); },
   asort: (a, el) => {
     const items = Object.entries(ACH_SORTS).map(([k, label]) => ({ label, checked: k === (S.asort || 'steam'), onSelect: () => { S.asort = k; S.shown = 60; render({ keepScroll: true }); } }));
@@ -292,8 +298,11 @@ function updateItem() {
   return { label: P === 'current' ? 'Up to date · check again' : 'Check for updates', icon: 'history', onSelect: ACT.update };
 }
 
-/* the header avatar follows the account */
-function renderAccount() { const b = $('.me-btn'); if (b) b.innerHTML = profileAvatar(acct.profile); }
+/* the header avatar follows the account, and the friends list follows the key */
+function renderAccount() { const b = $('.me-btn'); if (b) b.innerHTML = profileAvatar(acct.profile); syncFriends(); }
+
+/* Presence changes redraw the friends sidebar alone, so the page in front of the person is never touched by a poll. */
+function renderFriends() { const f = $('#fside'); if (!f) return; f.innerHTML = friendsSide(); mount(f); }
 
 function syncFriendsBtn() {
   const on = $('#app').classList.contains('friends-open'), b = $('[data-act=friends]');
@@ -353,6 +362,7 @@ export function boot() {
   /* what Steam has on disk: a change in state redraws (debounced); a change in progress only moves the bars */
   onBridge(kind => { if (kind === 'shape') schedule(); else { syncDl(); patchLive($('#stage')); } });
   startBridge();
+  onFriends(renderFriends);
   render();
   /* pick up a session saved by an earlier run */
   loadUpdateStatus();
