@@ -10,7 +10,9 @@ import { safeUrl } from '../lib/util.js';
 import { bump } from './version.js';
 import { iconUrl } from './art.js';
 
-export const acct = { status: 'unknown', profile: null, owned: null, ownedFailed: null };
+/* ownedSavedAt: Unix seconds when `owned` was fetched from Steam; 0 while it is a fresh answer.
+ * ownedStale: true when `owned` is the copy saved on this device because Steam could not be reached. */
+export const acct = { status: 'unknown', profile: null, owned: null, ownedFailed: null, ownedAt: 0, ownedStale: false };
 
 const clean = p => p && { steamid: String(p.steamid), name: String(p.name || 'Steam user'), avatar: safeUrl(p.avatar), persisted: !!p.persisted, hasKey: !!p.hasKey };
 
@@ -22,7 +24,7 @@ export const signedIn = () => acct.status === 'in';
 export const needsKey = () => signedIn() && !(acct.profile && acct.profile.hasKey);
 
 function adopt(profile) {
-  acct.profile = clean(profile); acct.status = 'in'; acct.owned = null; acct.ownedFailed = null;
+  acct.profile = clean(profile); acct.status = 'in'; acct.owned = null; acct.ownedFailed = null; acct.ownedAt = 0; acct.ownedStale = false;
   bump();
 }
 
@@ -54,7 +56,7 @@ export async function removeKey() {
 }
 
 export async function signOut() {
-  acct.status = 'out'; acct.profile = null; acct.owned = null; acct.ownedFailed = null;
+  acct.status = 'out'; acct.profile = null; acct.owned = null; acct.ownedFailed = null; acct.ownedAt = 0; acct.ownedStale = false;
   bump();
   try { await invoke('steam_sign_out'); } catch { /* the UI is already signed out */ }
 }
@@ -70,6 +72,18 @@ const norm = g => ({
   platforms: { windows: +g.playtime_windows_forever || 0, mac: +g.playtime_mac_forever || 0, linux: +g.playtime_linux_forever || 0, deck: +g.playtime_deck_forever || 0 },
 });
 
+/* what Steam says on a bad day: no connection, Steam down, or too many requests. Anything else (a private profile, a
+ * rejected key) is a problem a saved copy would only hide. */
+const OFFLINE = new Set(['network', 'steam', 'rate_limited']);
+const now = () => Math.floor(Date.now() / 1000);
+
+function adoptOwned(raw, at, stale) {
+  acct.owned = (raw || []).map(norm).sort((a, b) => b.last - a.last || a.name.localeCompare(b.name));
+  acct.ownedFailed = null; acct.ownedAt = at; acct.ownedStale = stale;
+  bump();
+  return acct.owned;
+}
+
 export function loadOwned() {
   if (acct.owned) return Promise.resolve(acct.owned);
   /* nothing to ask for until a key is saved, and a failed load waits for the person to retry */
@@ -77,17 +91,36 @@ export function loadOwned() {
   const who = acct.profile;
   if (!wait) wait = invoke('steam_owned_games').then(raw => {
     if (acct.profile !== who) return null; /* signed out or switched while the request was in flight */
-    acct.owned = (raw || []).map(norm).sort((a, b) => b.last - a.last || a.name.localeCompare(b.name));
-    acct.ownedFailed = null;
-    bump();
-    return acct.owned;
-  }).catch(e => {
+    return adoptOwned(raw, now(), false);
+  }).catch(async e => {
     if (acct.profile !== who) return null;
-    acct.ownedFailed = fail(e);
+    const f = fail(e);
+    /* Steam could not be reached: show the copy saved by the last good load, and say so */
+    if (OFFLINE.has(f.code)) {
+      try {
+        const saved = await invoke('steam_saved_library');
+        if (acct.profile !== who) return null;
+        if (saved && Array.isArray(saved.games)) return adoptOwned(saved.games, +saved.savedAt || 1, true);
+      } catch { /* no saved copy: the error below is the honest answer */ }
+    }
+    acct.ownedFailed = f;
     bump();
     return null;
   }).finally(() => { wait = null; });
   return wait;
+}
+
+/* Ask Steam again while a saved copy is on screen. A failure leaves the saved copy where it is. */
+let refreshing = null;
+export function refreshOwned() {
+  if (!acct.ownedStale || refreshing || !signedIn() || needsKey()) return Promise.resolve(false);
+  const who = acct.profile;
+  refreshing = invoke('steam_owned_games').then(raw => {
+    if (acct.profile !== who) return false;
+    adoptOwned(raw, now(), false);
+    return true;
+  }).catch(() => false).finally(() => { refreshing = null; });
+  return refreshing;
 }
 
 export function retryOwned() { acct.ownedFailed = null; bump(); }

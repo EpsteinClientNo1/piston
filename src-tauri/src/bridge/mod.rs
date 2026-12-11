@@ -22,6 +22,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::settings::Settings;
+
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -30,9 +32,9 @@ use scan::{BridgeState, Scanner};
 
 /// The UI listens for this event; its payload is a full `BridgeState`.
 const EVENT: &str = "steam-bridge-changed";
-/// How often the manifests are checked while Steam is downloading something, and when it is idle.
-const POLL_BUSY: Duration = Duration::from_millis(1000);
-const POLL_IDLE: Duration = Duration::from_millis(3000);
+/// How often the manifests are checked while Steam is downloading something, and when it is idle, is a setting
+/// (`settings.rs`); these are only the slices a long wait is cut into so a change of setting takes effect quickly.
+const NAP: Duration = Duration::from_millis(250);
 /// The process list is a bigger read than the manifests, so it is checked less often.
 const PROBE_EVERY: Duration = Duration::from_secs(5);
 
@@ -66,12 +68,26 @@ impl Shared {
 pub struct Bridge(Arc<Mutex<Shared>>);
 
 impl Bridge {
-    pub fn new() -> Bridge {
-        Bridge(Arc::new(Mutex::new(Shared { scanner: Scanner::new(), probe: process::Probe::new(), running: false, probed_at: None, state: None })))
+    /// `settings` can name a Steam folder to use instead of auto-detection. A folder that stops looking like Steam
+    /// (an unplugged drive) is reported as "Steam not found", never silently replaced by another one.
+    pub fn new(settings: Arc<Settings>) -> Bridge {
+        let find: scan::Finder = Box::new(move || match settings.steam_path() {
+            Some(p) => locate::first_install(&[p]),
+            None => locate::find_install(),
+        });
+        Bridge(Arc::new(Mutex::new(Shared { scanner: Scanner::with_finder(find), probe: process::Probe::new(), running: false, probed_at: None, state: None })))
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Shared> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Forget what was found and look again (after the Steam folder setting changed).
+    fn reload(&self) -> BridgeState {
+        let mut s = self.lock();
+        s.scanner.forget_install();
+        s.refresh(true);
+        s.state.clone().expect("refresh always sets the state")
     }
 
     fn current(&self, force: bool) -> BridgeState {
@@ -84,7 +100,7 @@ impl Bridge {
 }
 
 /// Start watching. A manifest changing on disk is the signal; the UI gets a fresh state event when one does.
-pub fn start_watcher(app: AppHandle) {
+pub fn start_watcher(app: AppHandle, settings: Arc<Settings>) {
     let bridge = app.state::<Bridge>().inner().clone();
     std::thread::Builder::new()
         .name("steam-bridge".into())
@@ -97,9 +113,24 @@ pub fn start_watcher(app: AppHandle) {
             if let Some(state) = state.filter(|_| changed) {
                 let _ = app.emit(EVENT, state);
             }
-            std::thread::sleep(if busy { POLL_BUSY } else { POLL_IDLE });
+            let (poll_busy, poll_idle) = settings.poll();
+            nap(if busy { poll_busy } else { poll_idle }, &settings);
         })
         .ok();
+}
+
+/// Sleep for `total`, in short slices, and wake early if a setting changed.
+fn nap(total: Duration, settings: &Settings) {
+    let (start, v) = (Instant::now(), settings.version());
+    while start.elapsed() < total && settings.version() == v {
+        std::thread::sleep(NAP.min(total.saturating_sub(start.elapsed())));
+    }
+}
+
+/// The Steam folder setting changed: look again and tell the UI what is there now.
+pub fn reload_and_emit(app: &AppHandle, bridge: &Bridge) {
+    let state = bridge.reload();
+    let _ = app.emit(EVENT, state);
 }
 
 #[tauri::command]
@@ -136,4 +167,26 @@ pub async fn steam_bridge_open(app: AppHandle, bridge: State<'_, Bridge>, action
         if st.installed { format!("Steam didn't take the request. {why}") } else { format!("Steam doesn't seem to be installed on this device. {why}") }
     })?;
     Ok(Handoff { steam_installed: st.installed, steam_running: st.running })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_chosen_steam_folder_is_the_only_one_used() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("Steam");
+        std::fs::create_dir_all(root.join("steamapps")).unwrap();
+        let settings = Settings::new();
+        settings.init(&t.path().join("cfg"));
+        let b = Bridge::new(settings.clone());
+        settings.update(|v| v.steam_path = Some(root.to_string_lossy().into_owned())).unwrap();
+        let st = b.reload();
+        assert!(st.installed);
+        assert_eq!(st.install_path.as_deref(), root.to_str());
+        /* the folder goes away (an unplugged drive): Steam is reported missing, not swapped for a guess */
+        std::fs::remove_dir_all(root.join("steamapps")).unwrap();
+        assert!(!b.reload().installed);
+    }
 }

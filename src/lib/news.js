@@ -13,6 +13,14 @@ const LANG_SCRIPTS = {
 
 export const OFFICIAL_FEED = 'steam_community_announcements';
 
+/* The languages the person picked on the settings page, or null to follow the system's language list. */
+let chosen = null;
+export const setChosenLanguages = list => { chosen = Array.isArray(list) ? list.filter(x => typeof x === 'string') : null; };
+export const chosenLanguages = () => chosen;
+/* what the settings page offers: language code, name. Only languages written in a script other than Latin matter here,
+ * because Latin text always shows. */
+export const NEWS_LANGUAGES = [['ru', 'Russian'], ['uk', 'Ukrainian'], ['bg', 'Bulgarian'], ['sr', 'Serbian'], ['zh', 'Chinese'], ['ja', 'Japanese'], ['ko', 'Korean'], ['ar', 'Arabic'], ['fa', 'Persian'], ['he', 'Hebrew'], ['th', 'Thai'], ['el', 'Greek'], ['hi', 'Hindi']];
+
 export function userLanguages() {
   const n = typeof navigator === 'undefined' ? {} : navigator;
   const l = n.languages && n.languages.length ? n.languages : [n.language || 'en'];
@@ -29,7 +37,7 @@ export function dominantScript(text) {
   return best;
 }
 
-export function allowedScripts(langs = userLanguages()) {
+export function allowedScripts(langs = chosen || userLanguages()) {
   const s = new Set(['Latin']);
   for (const l of langs) for (const x of LANG_SCRIPTS[l] || []) s.add(x);
   return s;
@@ -37,7 +45,7 @@ export function allowedScripts(langs = userLanguages()) {
 
 /* Keep items in a script the person reads, fill with Steam's own announcements before other feeds, newest first.
  * Items are normalised news ({ title, text, date, feed }). */
-export function pickNews(items, count, langs = userLanguages()) {
+export function pickNews(items, count, langs = chosen || userLanguages()) {
   const ok = allowedScripts(langs);
   const readable = items.filter(i => { const s = dominantScript(i.title + ' ' + i.text); return !s || ok.has(s); });
   const byDate = (a, b) => b.date - a.date;

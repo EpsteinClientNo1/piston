@@ -34,6 +34,7 @@
  * @property {(id: number) => {summary: object, reviews: object[]}|null} getReviews  plus loadReviews(id), reviewsFailed(id)
  * @property {(id: number) => number|null} getPlayers      plus loadPlayers(id), playersFailed(id)
  * @property {() => void} retry                            forget failures so the next load tries again
+ * @property {() => void} resetNews                        forget loaded news so it is picked again (the news language setting changed)
  */
 import { strict } from './strict.js';
 

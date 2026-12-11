@@ -3,10 +3,10 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { S, go as push, back, forward, saveView } from './state.js';
 import { $, $$, inTauri } from './lib/util.js';
 import { ic, ibtn, btn, tabs, profileAvatar } from './ui/kit.js';
-import { acct, restore, signIn, cancelSignIn, saveKey, removeKey, retryOwned, signOut, signedIn, needsKey, fail } from './data/account.js';
+import { acct, restore, signIn, cancelSignIn, saveKey, removeKey, retryOwned, refreshOwned, signOut, signedIn, needsKey, fail } from './data/account.js';
 import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
-import { onArtChange, resetArt } from './data/art.js';
+import { onArtChange, resetArt, warm, warmCovers, stopWarm } from './data/art.js';
 import { retryAch, clearAch } from './data/achievements.js';
 import { active, pct } from './data/downloads.js';
 import { startBridge, onBridge, steam as steamOpen, installedApp, hasSteam } from './data/bridge.js';
@@ -18,10 +18,15 @@ import { gm } from './data/model.js';
 import { version } from './data/version.js';
 import { news } from './views/news.js';
 import { friendsSide } from './views/friends.js';
+import { settings, warmText } from './views/settings.js';
+import * as prefs from './data/settings.js';
+import * as cols from './data/collections.js';
+import { ids as libraryIds } from './data/source.js';
+import { askText } from './ui/text-dialog.js';
 import { syncFriends, onFriends, retryFriends } from './data/friends.js';
 
 const E = window.EnigmaDS;
-const VIEWS = { library, news, store, downloads };
+const VIEWS = { library, news, store, downloads, settings };
 /* Downloads is not a tab: its page is reached only through the progress ring in the header, which exists while Steam is downloading */
 const NAV = [['library', 'Library'], ['news', 'News'], ['store', 'Store']];
 
@@ -164,6 +169,8 @@ const ACT = {
           { label: 'Open store page', icon: 'square-plus', onSelect: () => ACT.sapp(id) },
           { label: 'Show in Steam library', icon: 'folder-open', onSelect: () => handoff('details', +id) },
           { label: 'Community hub', icon: 'circle-help', onSelect: () => openExternal(`https://steamcommunity.com/app/${+id}`) },
+          /* the menu closes itself after a pick, so the next one opens a moment later */
+          { label: 'Add to collection…', icon: 'folder-open', onSelect: () => setTimeout(() => collectionMenu(id, el), 0) },
         ] },
         { items: [...(hasSteam() && (installedApp(id) || {}).fullyInstalled ? [{ label: 'Uninstall with Steam…', icon: 'trash-2', onSelect: () => handoff('uninstall', +id) }] : []), { label: 'Remove from library', icon: 'trash-2', danger: true, onSelect: () => { remove(id); if (S.game === +id) { S.game = null; } render({ keepScroll: true }); toast('Removed from library', g.title); } }] },
       ],
@@ -184,6 +191,7 @@ const ACT = {
     else if (acct.status === 'signing') sections.push({ label: 'Waiting for Steam in your browser…', items: [{ label: 'Cancel sign-in', icon: 'x', onSelect: () => cancelSignIn() }] });
     else sections.push({ items: [{ label: 'Sign in with Steam', icon: 'log-in', onSelect: ACT.signin }] });
     if (acct.lastError && !signedIn()) sections.push({ label: 'Last sign-in error', items: [{ label: acct.lastError.slice(0, 160), icon: 'circle-help', disabled: true }] });
+    sections.push({ items: [{ label: 'Settings', icon: 'settings', shortcut: ['Ctrl', ','], onSelect: ACT.settings }] });
     sections.push({ label: 'Opens on the web', items: [
       web('Account details', 'user-round', 'https://store.steampowered.com/account/'),
       web('Purchase history', 'history', 'https://store.steampowered.com/account/history/'),
@@ -235,7 +243,79 @@ const ACT = {
     openPop(n, el);
   },
   toast: k => toast(k, ''),
+
+  /* ---- settings ---- */
+  settings: () => { navigate({ view: 'settings', game: null, app: null, storeSec: null }); prefs.loadNative().then(() => render({ keepScroll: true })); },
+  setsec: id => { const t = $('#set-' + id); if (t) $('#stage').scrollTo({ top: Math.max(0, t.offsetTop - 24), behavior: 'smooth' }); },
+  setreload: () => { prefs.native.phase = 'idle'; render(); },
+  profile: () => { if (acct.profile) openExternal(`https://steamcommunity.com/profiles/${acct.profile.steamid}`); },
+  steamdlg: () => askText({
+    title: 'Where is Steam?', label: 'Steam folder', placeholder: 'C:\\Program Files (x86)\\Steam', initial: (prefs.native.v && prefs.native.v.steamPath) || '', action: 'Use this folder',
+    text: 'Choose the folder that holds Steam’s steamapps folder. Piston only reads it; it never changes anything in there.',
+    save: async path => { await prefs.setSteamPath(path); render({ keepScroll: true }); toast('Steam folder set', 'Piston is reading Steam’s files from there now.'); },
+  }),
+  steamauto: async () => { try { await prefs.setSteamPath(null); render({ keepScroll: true }); toast('Automatic detection', 'Piston is looking for Steam by itself again.'); } catch (e) { toast('Couldn’t change that', e.message); } },
+  pollbusy: ms => setPolling(+ms, null),
+  pollidle: ms => setPolling(null, +ms),
+  pollfriends: ms => { prefs.setFriendsPoll(+ms); render({ keepScroll: true }); },
+  newsmode: m => { if (m === 'auto') prefs.useAutomaticNews(); else prefs.useChosenNews(); render({ keepScroll: true }); },
+  newslang: c => { prefs.toggleNewsLanguage(c); render({ keepScroll: true }); },
+  libclear: async () => { try { await prefs.forgetSavedLibrary(); toast('Saved copy removed', 'Piston will ask Steam for your library next time it starts.'); } catch (e) { toast('Couldn’t remove it', e.message); } },
+  artmax: mb => prefs.setArtCache(+mb).then(() => render({ keepScroll: true })).catch(e => toast('Couldn’t change that', e.message)),
+  artclear: async () => { try { await prefs.clearArtCache(); resetArt(); render({ keepScroll: true }); toast('Saved covers deleted', 'They are saved again as they are shown.'); } catch (e) { toast('Couldn’t delete them', e.message); } },
+  warm: () => { warmCovers(libraryIds(), warmTick); render({ keepScroll: true }); },
+  warmstop: () => { stopWarm(); render({ keepScroll: true }); },
+  refreshlib: async () => { toast('Asking Steam…', 'Checking whether Steam is reachable.', 1800); const ok = await refreshOwned(); render({ keepScroll: true }); if (ok) toast('Library updated', 'This is Steam’s current list.'); else toast('Still can’t reach Steam', 'Showing your saved library. Try again when you’re online.'); },
+
+  /* ---- collections ---- */
+  colnew: () => nameCollection(),
+  colrename: id => { const c = cols.get(id); if (c) nameCollection(c); },
+  coldelete: id => {
+    const c = cols.get(id); if (!c) return;
+    /* the games stay in the library; only the grouping goes */
+    cols.remove(id); S.set = 'all'; render(); toast('Collection deleted', `“${c.name}” is gone. Its games are still in your library.`);
+  },
 };
+
+/* the progress line moves without redrawing the page; the page redraws when the run starts or ends */
+let warmShown = '';
+function warmTick() {
+  const t = $('#warmtxt');
+  if (warm.state === 'running' && t) { t.textContent = warmText(); return; }
+  if (warm.state !== warmShown && S.view === 'settings') { warmShown = warm.state; prefs.loadNative().then(() => render({ keepScroll: true })); }
+  warmShown = warm.state;
+}
+
+async function setPolling(busy, idle) {
+  const v = prefs.native.v; if (!v) return;
+  try { await prefs.setPolling(busy || v.pollBusyMs, idle || v.pollIdleMs); render({ keepScroll: true }); } catch (e) { toast('Couldn’t change that', e.message); }
+}
+
+/* a new or renamed collection. `c` is the collection being renamed; `then` runs with the new collection's id. */
+function nameCollection(c, then) {
+  askText({
+    title: c ? 'Rename collection' : 'New collection', label: 'Name', placeholder: 'Co-op nights', initial: c ? c.name : '', max: 60, action: c ? 'Rename' : 'Create',
+    text: c ? '' : 'A collection is a list of your games that you group yourself. It is kept on this device.',
+    save: async name => {
+      const bad = cols.problem(name, c && c.id); if (bad) throw new Error(bad);
+      const r = c ? cols.rename(c.id, name) : cols.create(name);
+      if (!r.ok) throw new Error(r.error);
+      if (then) then(r.id);
+      render({ keepScroll: true }); toast(c ? 'Renamed' : 'Collection created', name.trim());
+    },
+  });
+}
+
+/* “Add to collection…”: the person's collections with a tick on the ones that hold this game, and a way to make one */
+function collectionMenu(id, anchor) {
+  const g = gm(id), mine = cols.all();
+  const flip = c => { const r = cols.toggle(c.id, id); if (!r.ok) return; render({ keepScroll: true }); toast(r.in ? 'Added to ' + c.name : 'Removed from ' + c.name, g.title); };
+  const items = mine.map(c => ({ label: c.name, icon: 'folder-open', checked: c.games.includes(+id), onSelect: () => flip(c) }));
+  openPop(E.Menu({
+    sections: [...(items.length ? [{ label: 'Collections', items }] : []), { items: [{ label: 'New collection…', icon: 'square-plus', onSelect: () => setTimeout(() => nameCollection(null, cid => { cols.toggle(cid, id); render({ keepScroll: true }); }), 0) }] }],
+    onSelect: closePop, onClose: closePop,
+  }), anchor);
+}
 
 /* The person's own Web API key goes in this field and nowhere else in the UI. Rust checks it with Steam, keeps it in
  * the OS credential store, and never sends it back. */
@@ -322,7 +402,10 @@ export function boot() {
     if (e.target.closest && e.target.closest('.media') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); ACT.mnav(e.key === 'ArrowLeft' ? -1 : 1); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
     if (e.key === 'Escape') closePop();
+    if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); ACT.settings(); }
   });
+  /* the connection came back: forget that art and the library could not be reached, and swap a saved library for Steam's */
+  window.addEventListener('online', () => { resetArt(); prefs.backOnline(); refreshOwned().then(ok => { if (ok) render({ keepScroll: true }); else schedule(); }); });
   document.addEventListener('input', e => { if (e.target && e.target.id === 'sq') storeSearchInput(e.target.value); });
   const q = $('#q');
   q.addEventListener('blur', closeSearch);

@@ -1,7 +1,7 @@
 /* Friends and their presence, from Steam's documented Web API through Rust (src-tauri/src/friends.rs).
  *
  * Needs a sign-in and the person's own Web API key, and a public "Friends List" on their account. Presence is polled
- * once a minute while the window is visible, and when the window comes back after a while. A poll that changes
+ * once a minute (a setting) while the window is visible, and when the window comes back after a while. A poll that changes
  * nothing does not touch the page. Nothing here is saved: the list lives in memory until sign-out.
  *
  *   friend = { id, name, avatar, status: 'ingame' | 'online' | 'away' | 'offline', game: appid, gameName, seen, since }
@@ -10,7 +10,16 @@ import { invoke } from '@tauri-apps/api/core';
 import { safeUrl, inTauri } from '../lib/util.js';
 import { signedIn, needsKey, acct, fail } from './account.js';
 
-export const POLL_MS = 60000;
+/* how often presence is asked for; the settings page offers these (the default is one minute) */
+export const POLL_CHOICES = [30000, 60000, 120000, 300000];
+let pollMs = 60000;
+export const getPollMs = () => pollMs;
+const tick = () => { if (!document.hidden) refresh(); };
+export function setPollMs(ms) {
+  if (!POLL_CHOICES.includes(ms)) return;
+  pollMs = ms;
+  if (timer) { clearInterval(timer); timer = setInterval(tick, pollMs); }
+}
 const STATUSES = ['ingame', 'online', 'away', 'offline'];
 
 /* status: off (no way to ask yet) | loading | ready | error */
@@ -63,10 +72,10 @@ export function syncFriends() {
   fr.status = 'off'; fr.list = []; fr.error = null; fr.at = 0;
   if (!me) { if (had) tell(); return; }
   refresh();
-  timer = setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
+  timer = setInterval(tick, pollMs);
   if (!started) {
     started = true;
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && able() && Date.now() - fr.at > POLL_MS / 2) refresh(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && able() && Date.now() - fr.at > pollMs / 2) refresh(); });
   }
 }
 
