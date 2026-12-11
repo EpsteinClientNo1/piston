@@ -12,7 +12,7 @@ import { active, pct } from './data/downloads.js';
 import { startBridge, onBridge, steam as steamOpen, installedApp, hasSteam } from './data/bridge.js';
 import { library, showMore, SORTS, sortKey } from './views/library.js';
 import { ACH_SORTS } from './views/library-game.js';
-import { store, storeSearchInput } from './views/store.js';
+import { store, storeSearchInput, storeSearchKey, storeActs } from './views/store.js';
 import { downloads, patchLive } from './views/downloads.js';
 import { gm } from './data/model.js';
 import { version } from './data/version.js';
@@ -108,6 +108,9 @@ async function handoff(action, id) {
     else if (action === 'install') toast('Install handed to Steam', 'Steam shows its install dialog for ' + title + '.' + starting);
     else if (action === 'uninstall') toast('Steam will ask you to confirm', 'Nothing is removed until you confirm in Steam.' + starting);
     else if (action === 'main') toast('Starting Steam', 'It will appear in a moment.');
+    else if (action === 'store') toast(title + ' opened in Steam', 'Use Add to your wishlist or Add to cart on its Steam page.' + starting);
+    else if (action === 'cart') toast('Cart opened in Steam', 'Checkout happens in Steam.' + starting);
+    else if (action === 'storehome') toast('Store opened in Steam', starting.trim() || 'Steam shows its store tab.');
   } catch (e) { toast('Couldn’t reach Steam', String((e && e.message) || e).slice(0, 160)); }
 }
 
@@ -133,11 +136,17 @@ const ACT = {
   libadd: id => { add(id); render({ keepScroll: true }); toast('Added to library', gm(id).title); },
   retry: () => { retry(); resetArt(); render(); },
   sapp: id => navigate({ view: 'store', app: +id }),
+  /* store search: see views/store.js */
+  sresult: id => storeActs.sresult(id, ACT.sapp), sresteam: () => storeActs.sresteam(openExternal),
+  srecent: q => storeActs.srecent(q), sclear: () => storeActs.sclear(), smore: () => storeActs.smore(), sretry: () => storeActs.sretry(),
+  /* wishlist and cart are Steam's: open the game's store page in the Steam app, where its buttons are */
+  wish: id => handoff('store', +id),
   storesec: id => {
     if (S.app || S.view !== 'store') navigate({ view: 'store', app: null, storeSec: id });
     else S.storeSec = id;
     render({ keepScroll: true });
-    const t = $('#sec-' + id); if (t) $('#stage').scrollTo({ top: Math.max(0, t.offsetTop - 70), behavior: 'smooth' });
+    const t = $('#sec-' + id), st = $('#stage');
+    if (t) st.scrollTo({ top: Math.max(0, st.scrollTop + t.getBoundingClientRect().top - st.getBoundingClientRect().top - 16), behavior: 'smooth' });
   },
   spec: () => { S.spec = !S.spec; render({ keepScroll: true }); },
   mslide, mnav: d => { const m = $('#mscroll'); if (m) mslide(Math.round(m.scrollLeft / m.clientWidth) + +d); },
@@ -305,6 +314,7 @@ export function boot() {
     if (e.target.closest && e.target.closest('.media') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); ACT.mnav(e.key === 'ArrowLeft' ? -1 : 1); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
     if (e.key === 'Escape') closePop();
+    if (S.view === 'store' && !S.app && e.target.closest && (e.target.id === 'sq' || e.target.closest('#sresults')) && storeSearchKey(e)) return;
   });
   document.addEventListener('input', e => { if (e.target && e.target.id === 'sq') storeSearchInput(e.target.value); });
   const q = $('#q');

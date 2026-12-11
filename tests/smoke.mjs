@@ -167,7 +167,28 @@ await page.locator('[data-act=nav][data-arg=store]').first().click(); await sett
 const stage = () => page.locator('.stage').innerText();
 check('store home shows the Steam store card and search', await page.locator('.promo').count() === 1 && await page.locator('#sq').count() === 1);
 check('store home has no prices, discounts or invented rows', !/\$\d|-\d+%|Top sellers right now|Special offer ·/.test(await stage()));
-check('browse rows open Steam pages, not fake lists', await page.locator('.promo .deal-row').count() === 6);
+check('browse rows open Steam pages, not fake lists', await page.locator('.promo .deal-row').count() === 5);
+const opened = () => page.evaluate(() => window.__calls.filter(c => c[0] === 'plugin:opener|open_url').map(c => c[1].url));
+const handed = () => page.evaluate(() => window.__calls.filter(c => c[0] === 'steam_bridge_open').map(c => c[1]));
+{ /* genres and tags are links to Steam's own pages; the list is fixed in code, nothing is typed into a URL */
+  const chips = await page.locator('.genres .chip-btn').count();
+  check('store home offers genre and tag links', chips >= 24 && await page.locator('.genres .chip-btn[data-arg="https://store.steampowered.com/tags/en/Roguelike/"]').count() === 1);
+  await page.locator('.genres .chip-btn', { hasText: 'Open World' }).click(); await page.waitForTimeout(100);
+  check('a tag opens Steam’s tag page, encoded', (await opened()).includes('https://store.steampowered.com/tags/en/Open%20World/'));
+  check('wishlist and cart are on the home page', await page.locator('.acct-card').count() === 1 && /Your wishlist/.test(await page.locator('.acct-card').innerText()) && /Your cart/.test(await page.locator('.acct-card').innerText()));
+  await page.locator('.acct-card [data-act=steam][data-arg=cart]').click(); await page.waitForTimeout(100);
+  check('the cart opens in the Steam app through the bridge (steam://url/StoreCart)', (await handed()).some(h => h.action === 'cart'));
+  await page.locator('.acct-card [data-act=open]', { hasText: 'On the web' }).click(); await page.waitForTimeout(100);
+  check('the cart also opens on the web', (await opened()).includes('https://store.steampowered.com/cart/'));
+  await page.locator('.acct-card [data-act=open]', { hasText: 'Steam’s site' }).click(); await page.waitForTimeout(100);
+  check('the wishlist opens on the web', (await opened()).includes('https://store.steampowered.com/wishlist/'));
+  await page.locator('.promo [data-act=steam][data-arg=storehome]').click(); await page.waitForTimeout(100);
+  check('the store home opens in the Steam app', (await handed()).some(h => h.action === 'storehome'));
+  check('the genre and account sections are in the side list', await page.locator('#side [data-act=storesec][data-arg=genres]').count() === 1 && await page.locator('#side [data-act=storesec][data-arg=account]').count() === 1);
+  await page.locator('#side [data-act=storesec][data-arg=genres]').click(); await page.waitForTimeout(600);
+  check('the side list scrolls to the genre section', (await page.locator('#sec-genres').evaluate(e => e.getBoundingClientRect().top)) < 400);
+  await page.locator('.stage').evaluate(e => e.scrollTo(0, 0));
+}
 check('store home lists the library games with real names', /Hades/.test(await page.locator('.deals').innerText()) && (await page.locator('.deals .tile').count()) >= 3);
 check('store is idle once loaded', (await idleMutations()) === 0);
 await page.screenshot({ path: `${out}/4-store.png` });
@@ -182,16 +203,47 @@ await page.screenshot({ path: `${out}/4b-store-search.png` });
 await page.evaluate(() => { window.__catalogue = 'needs_key'; });
 await page.locator('#sq').fill(''); await page.keyboard.type('zork', { delay: 30 }); await page.waitForTimeout(500);
 check('without a key the search says so and still offers Steam', /Web API key/.test(await page.locator('#sresults').innerText()) && /Search all of Steam/.test(await page.locator('#sresults').innerText()));
+check('needs-key note offers the sign-in step', await page.locator('#sresults [data-act=signin]').count() === 1);
 await page.screenshot({ path: `${out}/4c-store-needs-key.png` });
+{ /* a number or a pasted Steam link opens that app without any catalogue */
+  await page.locator('#sq').fill(''); await page.keyboard.type('https://store.steampowered.com/app/620/Portal_2/', { delay: 5 }); await page.waitForTimeout(400);
+  const first = page.locator('#sresults .srow').first();
+  check('a pasted Steam link becomes a direct result even with no key', /App 620/.test(await first.innerText()) && await first.getAttribute('data-arg') === '620');
+  await page.locator('#sq').fill(''); await page.keyboard.type('620', { delay: 5 }); await page.waitForTimeout(400);
+  check('a bare app id is a direct result', await page.locator('#sresults .srow[data-act=sresult][data-arg="620"]').count() === 1);
+  await page.keyboard.press('Enter'); await settle();
+  check('Enter opens the best match', /App 620/.test(await page.locator('.stage h1').innerText()));
+  check('an app Piston cannot name says so and still has reviews and Steam links', /doesn’t know this app’s name/.test(await stage()) && await page.locator('.stage [data-act=open][data-arg="https://store.steampowered.com/app/620"]').count() >= 2);
+  check('a nameless page has a titled art fallback only if art fails, never a blank', await page.locator('.hcap').count() === 1);
+  await page.locator('[data-act=back]').first().click(); await settle();
+}
 await page.evaluate(() => { window.__catalogue = 'ready'; });
 await page.locator('#sq').fill(''); await page.keyboard.type('Cyberpunk', { delay: 30 }); await page.waitForTimeout(500);
+check('search marks the matched text', (await page.locator('#sresults mark').first().innerText()).toLowerCase() === 'cyberpunk');
+await page.locator('#sq').focus(); await page.keyboard.press('ArrowDown');
+check('arrow down moves from the box into the results', await page.evaluate(() => document.activeElement.classList.contains('srow')));
+await page.keyboard.press('ArrowUp');
+check('arrow up from the first result returns to the box', await page.evaluate(() => document.activeElement.id === 'sq'));
 await page.locator('#sresults .srow', { hasText: 'Cyberpunk 2077' }).click(); await settle();
 check('a result opens the store page for an unreviewed-in-fixtures app', /Cyberpunk 2077/.test(await page.locator('.stage h1').innerText()));
 check('a failed reviews call shows a retry, not a blank', /Couldn’t load reviews/.test(await stage()));
 check('every store page has Open on Steam', await page.locator('.stage [data-act=open][data-arg="https://store.steampowered.com/app/1091500"]').count() >= 2);
 await page.screenshot({ path: `${out}/4d-store-game-no-reviews.png` });
+{ /* wishlist handoff from a game page: Steam's own page in the Steam app, where its Add to wishlist button is */
+  check('a store page has no Piston-side wishlist or cart, only handoffs', await page.locator('.stage [data-act=wish]').count() === 1 && !/Add to cart/.test(await stage()));
+  await page.locator('.stage [data-act=wish]').click(); await page.waitForTimeout(150);
+  check('Add to wishlist opens the game in the Steam app (steam://store/<id>)', (await handed()).some(h => h.action === 'store' && h.appid === 1091500));
+  check('the toast says where the wishlist button is', /Add to your wishlist/.test(await page.locator('.toast, [role=status]').allInnerTexts().then(a => a.join(' '))));
+  check('the page links the wishlist and cart on the web', await page.locator('.stage .links [data-arg="https://store.steampowered.com/wishlist/"]').count() === 1 && await page.locator('.stage .links [data-arg="https://store.steampowered.com/cart/"]').count() === 1);
+}
 await page.locator('[data-act=back]').first().click(); await settle();
 check('back returns to the store home', await page.locator('.promo').count() === 1);
+check('a chosen result is remembered as a recent search', await page.locator('.recent .chip-btn', { hasText: 'Cyberpunk' }).count() === 1);
+await page.locator('.recent [data-act=srecent]').first().click(); await page.waitForTimeout(400);
+check('a recent search runs again', await page.locator('#sq').inputValue() === 'Cyberpunk' && await page.locator('#sresults .srow', { hasText: 'Cyberpunk 2077' }).count() === 1);
+await page.locator('#sq').fill(''); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+await page.locator('.recent [data-act=sclear]').click(); await page.waitForTimeout(100);
+check('recent searches can be cleared', await page.locator('.recent').count() === 0);
 await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
 await page.locator('.hero [data-act=game]').click(); await settle();
 await page.locator('.gband [data-act=sapp]').click(); await settle();
@@ -275,6 +327,15 @@ check('the placeholder carries the small Steam icon', elden.icon && /aaaaaaaaaaa
 check('every missing file is asked for once, not in a loop', (() => { const n = u => artHits.filter(h => h === u).length; return n('https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1245620/library_600x900.jpg') <= 2; })());
 check('the sidebar mini icon falls back too', await page.evaluate(() => [...document.querySelectorAll('#side .mini')].every(m => m.classList.contains('photo') || m.querySelector('svg'))));
 await page.locator('.grid').screenshot({ path: `${out}/11e-art-fallback.png` });
+{ /* the store page for a game Steam has no art for: titled placeholders, not blank boxes */
+  await page.locator('[data-act=nav][data-arg=store]').first().click(); await settle();
+  await page.locator('.deals .tile[data-arg="1245620"]').click(); await settle();
+  check('store page art fallback: header placeholder carries the title', /ELDEN RING/.test(await page.locator('.hcap.nohead').innerText()));
+  check('store page art fallback: hero placeholder carries the title', /ELDEN RING/.test(await page.locator('.slide.nohero').innerText()));
+  check('a signed-in owner sees their account, not a device-local library button', /On your Steam account/.test(await page.locator('.buy').innerText()) && await page.locator('.buy [data-act=libadd], .buy [data-act=wish]').count() === 0);
+  await page.screenshot({ path: `${out}/5c-storegame-no-art.png` });
+  await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
+}
 check('hero is the most recently played game', /Stardew/.test(await page.locator('.hero h1').innerText()));
 check('real playtime shows when signed in', /90 h|90\.0 h/.test(await page.locator('.hero').innerText()) && /1\.5 h played/.test(await page.locator('.grid').innerText()));
 check('starter-library caption is gone', !/starter library/i.test(await page.locator('.stage').innerText()));
