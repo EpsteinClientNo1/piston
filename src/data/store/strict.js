@@ -14,6 +14,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { safeUrl, inTauri } from '../../lib/util.js';
+import { pickNews } from '../../lib/news.js';
 import { bump } from '../version.js';
 import { ownedEntry } from '../account.js';
 import { STARTER } from './starter.js';
@@ -68,7 +69,7 @@ function loader(fetch, store = x => x) {
       k = +k;
       if (ok.has(k)) return Promise.resolve(ok.get(k));
       if (bad.has(k)) return Promise.reject(new Error('failed earlier'));
-      if (!wait.has(k)) wait.set(k, fetch(k, ...rest).then(raw => { const v = store(raw); ok.set(k, v); bump(); return v; }).catch(e => { bad.add(k); bump(); throw e; }).finally(() => wait.delete(k)));
+      if (!wait.has(k)) wait.set(k, fetch(k, ...rest).then(raw => { const v = store(raw, ...rest); ok.set(k, v); bump(); return v; }).catch(e => { bad.add(k); bump(); throw e; }).finally(() => wait.delete(k)));
       return wait.get(k);
     },
   };
@@ -113,9 +114,11 @@ export function normalizeNews(i) {
   const hay = i.title + ' ' + (i.feedlabel || '');
   const type = (NEWS_TYPES.find(([re]) => re.test(hay)) || [0, 'news'])[1];
   const t = clean(i.contents);
-  return { id: i.gid, title: clean(i.title), url: safeUrl(i.url), date: i.date, type, text: t.length > 280 ? t.slice(0, 277).trimEnd() + '…' : t, label: i.feedlabel || '' };
+  return { id: i.gid, title: clean(i.title), url: safeUrl(i.url), date: i.date, type, text: t.length > 280 ? t.slice(0, 277).trimEnd() + '…' : t, label: i.feedlabel || '', feed: i.feedname || '' };
 }
-const newsL = loader((id, count) => ipc('steam_news', { appid: id, count }), raw => raw.map(normalizeNews));
+/* Steam returns items in every language its feeds hold, so ask for a few times more than shown and keep the ones the person can read */
+const NEWS_SHOWN = 8;
+const newsL = loader((id, count) => ipc('steam_news', { appid: id, count: Math.min(30, (count || NEWS_SHOWN) * 3) }), (raw, count) => pickNews(raw.map(normalizeNews), count || NEWS_SHOWN));
 
 /* ---------- reviews and players ---------- */
 const nn = v => (Number.isFinite(+v) ? +v : 0);

@@ -14,6 +14,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pickNews, dominantScript } from '../src/lib/news.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -135,7 +136,22 @@ check('library game page opens', await page.locator('.gband').count() === 1);
 await page.screenshot({ path: `${out}/2-game.png` });
 await page.getByRole('tab', { name: 'What’s new' }).click(); await settle();
 check('news tab lists posts', (await page.locator('.post').count()) > 0);
+{ const posts = await page.locator('.post').allInnerTexts();
+  check('news tab hides Russian posts for an English reader and keeps the others', posts.length === 3 && !posts.some(t => /\p{Script=Cyrillic}/u.test(t)) && posts.some(t => /Review round-up/.test(t))); }
 await page.screenshot({ path: `${out}/3-news.png` });
+{ /* the pure picker: script by language, official feed first, newest first */
+  const items = [
+    { title: 'A', text: 'english official', date: 1, feed: 'steam_community_announcements' },
+    { title: 'B', text: 'english press', date: 9, feed: 'press' },
+    { title: 'Обновление', text: 'исправления', date: 5, feed: 'steam_community_announcements' },
+    { title: '更新', text: '修复了问题', date: 4, feed: 'x' },
+  ];
+  const ids = l => pickNews(items, 3, l).map(i => i.title).join(',');
+  check('news picker: English reader gets Latin posts only, newest first', ids(['en']) === 'B,A');
+  check('news picker: Russian reader also gets Cyrillic posts', ids(['ru', 'en']) === 'B,Обновление,A');
+  check('news picker: a full count prefers official posts over newer press', pickNews(items, 1, ['en']).map(i => i.title).join() === 'A');
+  check('news picker: script detection ignores a few foreign names in an English post', dominantScript('Patch notes for Саша and friends, thanks for playing') === 'Latin');
+}
 
 await page.locator('[data-act=nav][data-arg=store]').first().click(); await settle();
 const stage = () => page.locator('.stage').innerText();
