@@ -7,6 +7,8 @@ import { acct, restore, signIn, cancelSignIn, saveKey, removeKey, retryOwned, si
 import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
 import { onArtChange, resetArt } from './data/art.js';
+import { onExperimentalChange } from './data/experimental/index.js';
+import { retryRemoteFamily, resetRemoteFamily } from './data/family.js';
 import { retryAch, clearAch } from './data/achievements.js';
 import { active, pct } from './data/downloads.js';
 import { startBridge, onBridge, steam as steamOpen, installedApp, hasSteam } from './data/bridge.js';
@@ -52,6 +54,8 @@ export function render({ keepScroll = false } = {}) {
 }
 /* a cover that Steam's CDN does not have: data/art.js asks for a render so the next fallback (or the placeholder) shows */
 onArtChange(() => schedule());
+/* the person switched an experiment on or off (Settings): forget what the family service said and draw again */
+onExperimentalChange(id => { if (id === 'family') resetRemoteFamily(); schedule(); });
 function schedule() {
   if (scheduled) return;
   scheduled = setTimeout(() => { scheduled = 0; render({ keepScroll: true }); }, 60);
@@ -144,6 +148,7 @@ const ACT = {
   fav: id => { const on = toggleFav(id); render({ keepScroll: true }); toast(on ? 'Added to favourites' : 'Removed from favourites', gm(id).title); },
   libadd: id => { add(id); render({ keepScroll: true }); toast('Added to library', gm(id).title); },
   retry: () => { retry(); resetArt(); render(); },
+  famretry: () => { retryRemoteFamily(); render(); },
   sapp: id => navigate({ view: 'store', app: +id }),
   /* store search: see views/store.js */
   sresult: id => storeActs.sresult(id, ACT.sapp), sresteam: () => storeActs.sresteam(openExternal),

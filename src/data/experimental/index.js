@@ -47,6 +47,20 @@ export const FEATURES = [
     ],
     desktopOnly: true,
   },
+  {
+    id: 'family',
+    title: 'Family library from Steam',
+    summary: 'Lists the games your Steam Family group shares, from Steam’s own family service, in the Family section of your library.',
+    risk: 'Reads a Steam service Valve does not document; it can refuse your key, change or stop without notice, and may not work with a Web API key at all.',
+    endpoints: ['IFamilyGroupsService/GetFamilyGroupForUser', 'IFamilyGroupsService/GetSharedLibraryApps'],
+    sends: 'your SteamID and your own Web API key (the same key Piston already uses for your library), plus your family group id. No cookies or password.',
+    points: [
+      'No Steamworks page documents these two calls, and no Valve terms cover them.',
+      'They are sent to api.steampowered.com with your own Web API key. Reports say Steam’s own apps use a different sign-in for them, so Steam may turn your key away. If it does, Piston says so and keeps showing borrowed games installed on this device.',
+      'Turn it off here at any time. Piston then asks Steam nothing about your family.',
+    ],
+    desktopOnly: true,
+  },
 ];
 
 const KEY = 'piston.experimental.v1';

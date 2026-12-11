@@ -25,6 +25,7 @@ pub fn run() {
             experimental::experimental_set,
             experimental::store_plus::plus_app_details,
             experimental::store_plus::plus_featured,
+            experimental::family::steam_family_library,
             store::store_search,
             store::store_names,
             store::store_reviews,

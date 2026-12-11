@@ -1,0 +1,7 @@
+{"response":{"apps":[
+ {"appid":620,"name":"Portal 2","owner_steamids":["76561198000000001"],"rt_playtime":0},
+ {"appid":440,"name":"Mine","owner_steamids":["76561198000000000"]},
+ {"appid":1245620,"name":"ELDEN RING","owner_steamids":["76561198000000000","76561198000000002"]},
+ {"name":"no id"},
+ {"appid":999,"name":"Odd owner","owner_steamids":["nope"]}
+]}}

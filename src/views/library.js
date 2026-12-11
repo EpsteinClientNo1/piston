@@ -10,7 +10,8 @@ import { gm } from '../data/model.js';
 import { gamePage } from './library-game.js';
 import { tileBadge, tileFab, mainButton } from '../ui/install.js';
 import { hasSteam, installedGames, installedApp } from '../data/bridge.js';
-import { sharedIds, sharedGames, ownerName, ownerOf, loadOwnerNames } from '../data/family.js';
+import { sharedIds, sharedGames, sharedName, ownerName, ownerOf, loadOwnerNames, loadRemoteFamily, remote, remoteOn } from '../data/family.js';
+import { enabled } from '../data/experimental/index.js';
 
 const SETNAMES = { all: 'All games', fav: 'Favourites', installed: 'Installed', family: 'Family' };
 /* Sort orders. Playtime ones need the person's Steam account; without it the library is a local list. */
@@ -32,7 +33,7 @@ const installedIds = () => installedGames().map(a => a.id);
 function libList() {
   const base = S.set === 'installed' ? installedIds() : S.set === 'family' ? sharedIds() : S.set === 'fav' ? favs().filter(id => ids().includes(id)) : ids();
   /* a borrowed game is not in the account's list, so until the store lookup answers its name comes from Steam's own manifest */
-  let l = base.map(id => { const g = gm(id), a = S.set === 'family' && (!g.sd || /^App \d+$/.test(g.title)) ? installedApp(id) : null; return a ? { ...g, title: a.name } : g; });
+  let l = base.map(id => { const g = gm(id), a = S.set === 'family' && (!g.sd || /^App \d+$/.test(g.title)) ? installedApp(id) : null, n = a ? a.name : S.set === 'family' && (!g.sd || /^App \d+$/.test(g.title)) ? sharedName(id) : ''; return n ? { ...g, title: n } : g; });
   if (S.q) l = l.filter(g => g.title.toLowerCase().includes(S.q.toLowerCase()));
   if (isOwned()) {
     const m = g => (g.own ? g.own.minutes : 0);
@@ -89,10 +90,17 @@ function ownedNotice() {
   return notice(['Couldn’t load your games', esc(f.message) + acts(btn('Try again', { variant: 'raised', act: 'retryowned' }))]);
 }
 
-/* Family Sharing has no documented API, so this page says what it can and cannot show and hands the rest to Steam */
+/* Family Sharing has no documented API, so this page says what it can and cannot show and hands the rest to Steam.
+ * The experiment (undocumented family service, off by default) adds a status line and a switch. */
 function familyNote() {
-  const n = sharedGames().length;
-  return `<div class="card empty-card" style="margin-bottom:16px"><div class="cap">${n ? `${n} installed ${n === 1 ? 'game belongs' : 'games belong'} to another account in your family, according to Steam’s own files on this device. ` : ''}Steam publishes no way for apps to list a family library, so Piston only shows what is installed here. Your full family library is in Steam.
+  const n = sharedGames().length, on = enabled('family');
+  let exp = '';
+  if (on && !remoteOn()) exp = 'The family experiment is on, but it needs the desktop app, a signed-in account and a saved Web API key.';
+  else if (on && remote.status === 'loading') exp = 'Asking Steam’s family service…';
+  else if (on && remote.status === 'failed') exp = esc(remote.error || 'Steam did not answer.') + ' ' + btn('Try again', { variant: 'ghost', act: 'famretry' });
+  else if (on && remote.status === 'ok') exp = `Steam’s family service listed ${remote.apps.length} shared ${remote.apps.length === 1 ? 'game' : 'games'}. This is an undocumented service and can change or stop working.`;
+  return `<div class="card empty-card" style="margin-bottom:16px"><div class="cap">${n ? `${n} ${n === 1 ? 'game belongs' : 'games belong'} to another account in your family. ` : ''}${on ? '' : 'Steam publishes no way for apps to list a family library, so Piston only shows borrowed games installed on this device, from Steam’s own files. You can try Steam’s undocumented family service in Settings, under Experimental (off by default). '}Your full family library is in Steam.
+    ${exp ? `<div class="cap" style="margin-top:8px">Experimental: ${exp}</div>` : ''}
     <div class="actions" style="margin-top:12px">${btn('Open Steam', { variant: 'raised', act: 'steammain' })}</div></div></div>`;
 }
 
@@ -119,7 +127,7 @@ const notice = text => `<div class="card empty-card"><div class="t3">${text[0]}<
 export const library = {
   load() {
     const rec = recentIds()[0];
-    const inst = S.set === 'installed' ? loadApps(installedIds()) : S.set === 'family' ? [loadApps(sharedIds()), loadOwnerNames()] : null;
+    const inst = S.set === 'installed' ? loadApps(installedIds()) : S.set === 'family' ? [loadRemoteFamily().then(() => Promise.all([loadApps(sharedIds()), loadOwnerNames()])), loadApps(sharedIds()), loadOwnerNames()] : null;
     if (isOwned()) return [loadOwned().catch(() => {}), rec && loadApp(rec), S.game && loadApp(S.game), S.game && loadNews(S.game), S.game && ownedEntry(S.game) && loadAch(S.game), inst];
     return [loadApps(ids()), S.game && loadNews(S.game), inst];
   },
@@ -130,7 +138,7 @@ export const library = {
     ${row('All games', { lead: ic('GameController03Icon'), right: `<span class="n">${total}</span>`, act: 'set', arg: 'all', on: on('all') })}
     ${row('Favourites', { lead: ic('FavouriteIcon'), right: `<span class="n">${nfav}</span>`, act: 'set', arg: 'fav', on: on('fav') })}
     ${hasSteam() ? row('Installed', { lead: ic('HardDriveIcon'), right: `<span class="n">${installedIds().length}</span>`, act: 'set', arg: 'installed', on: on('installed') }) : ''}
-    ${hasSteam() && signedIn() ? row('Family', { lead: ic('UserGroupIcon'), right: `<span class="n">${sharedIds().length}</span>`, act: 'set', arg: 'family', on: on('family') }) : ''}
+    ${(hasSteam() || enabled('family')) && signedIn() ? row('Family', { lead: ic('UserGroupIcon'), right: `<span class="n">${sharedIds().length}</span>`, act: 'set', arg: 'family', on: on('family') }) : ''}
     ${recentIds().length ? `<div class="sec">Recent</div>${recentIds().slice(0, 4).map(id => { const g = gm(id); return row(esc(g.title), { lead: mini(g), sub: g.own ? (g.own.last ? dateLabel(g.own.last) : '') : esc(g.dev), act: 'game', arg: id, on: S.game === id }); }).join('')}` : ''}`;
   },
   stage() {

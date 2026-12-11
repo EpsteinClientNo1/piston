@@ -83,6 +83,11 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
         st.hasKey = true; return profile(true);
       }
       if (cmd === 'steam_remove_api_key') { st.hasKey = false; return profile(false); }
+      if (cmd === 'experimental_set') return null;
+      if (cmd === 'steam_family_library') {
+        if (st.family === 'denied') throw { code: 'family_denied', message: 'Steam would not share the family library with your Web API key.' };
+        return [{ appid: 620, name: 'Portal 2', owners: ['76561198000000001'] }, { appid: 1245620, name: 'ELDEN RING', owners: ['76561198000000001'] }, { appid: 70, name: 'Half-Life', owners: ['76561198000000001'] }];
+      }
       if (cmd === 'steam_player_names') return (a.ids || []).includes('76561198000000001') ? [{ steamid: '76561198000000001', name: 'Dad' }] : [];
       if (cmd === 'steam_owned_games') {
         if (!st.hasKey) throw { code: 'no_key', message: 'Add your Steam Web API key to load your games.' };
@@ -516,6 +521,9 @@ check('Family lists the borrowed game, not your own or one you own', /Portal 2/.
 check('the tile names the owner from Steam, not a guess', /Shared by Dad/.test(await page.locator('.grid .tile').innerText()));
 check('owner names are asked for with well-formed ids only', JSON.stringify(await calls('steam_player_names')).includes('76561198000000001'));
 check('the page is honest that Steam has no family API', /publishes no way for apps to list a family library/.test(await page.locator('.stage').innerText()));
+/* experimental opt-in: the undocumented family service is never asked while its switch is off (the default) */
+check('the experiment is off by default and nothing asks Steam’s family service', (await calls('steam_family_library')).length === 0);
+check('the page points to Settings for the experiment and has no switch of its own', /Settings, under Experimental/.test(await page.locator('.stage').innerText()) && await page.locator('.stage [data-act=famexp]').count() === 0);
 check('a borrowed game plays through Steam', await page.locator('.grid .tile .playfab').getAttribute('data-act') === 'play');
 await page.screenshot({ path: `${out}/16-family.png` });
 await push(null, `b.apps.splice(b.apps.findIndex(a => a.appid === 620), 1);`); await settle();
@@ -537,6 +545,28 @@ check('no Steam: no Installed set is offered', !/Installed/.test(await page.loca
 await page.locator('.tile .playfab').first().click({ force: true }).catch(() => {});
 check('no page errors', errors.length === 0); if (errors.length) console.log(errors);
 /* plain browser (no Tauri): sign-in must say it needs the desktop app instead of failing quietly */
+/* the family experiment switched ON (seeded as the registry would have saved it): a fresh page so nothing earlier leaks in */
+{ const p3 = await ctx.newPage();
+  await p3.addInitScript(() => localStorage.setItem('piston.experimental.v1', JSON.stringify({ family: true })));
+  await p3.goto(base); await p3.waitForTimeout(500);
+  await p3.evaluate(() => { window.__acct.hasKey = true; window.__acct.family = 'denied'; });
+  await p3.locator('[data-act=account]').click(); await p3.waitForTimeout(400);
+  await p3.locator('.pop', { hasText: 'Sign in with Steam' }).getByText('Sign in with Steam').click(); await p3.waitForTimeout(1500);
+  await p3.evaluate(() => { const b = window.__bridge; b.apps.push({ ...b.apps.find(a => a.appid === 1145360), appid: 620, name: 'Portal 2', lastOwner: '76561198000000001' }); b.apps.find(a => a.appid === 1145360).lastOwner = '76561198000000000'; window.__emit('steam-bridge-changed', b); });
+  await p3.locator('[data-act=nav][data-arg=library]').first().click(); await p3.waitForTimeout(400);
+  await p3.locator('#side').getByText('Family').click(); await p3.waitForTimeout(1200);
+  const fcalls = () => p3.evaluate(() => window.__calls.filter(c => c[0] === 'steam_family_library').length);
+  const txt = () => p3.locator('.stage').innerText();
+  check('with the switch on, Steam’s refusal is explained and the local list stays', await fcalls() === 1 && /Steam would not share the family library/.test(await txt()) && /Portal 2/.test(await p3.locator('.grid').textContent()) && !/Half-Life/.test(await p3.locator('.grid').textContent()));
+  check('no failed request repeats on its own', await p3.evaluate(() => new Promise(res => { const n = () => window.__calls.filter(c => c[0] === 'steam_family_library').length; const a = n(); setTimeout(() => res(n() === a), 1200); })));
+  await p3.evaluate(() => { window.__acct.family = 'ok'; });
+  await p3.locator('.stage [data-act=famretry]').click(); await p3.waitForTimeout(1200);
+  check('Try again asks once more and adds the shared games', await fcalls() === 2 && /Half-Life/.test(await p3.locator('.grid').textContent()));
+  check('a game the account owns is not listed as shared', !/ELDEN RING/.test(await p3.locator('.grid').textContent()));
+  check('the page labels the service as undocumented', /Experimental:[\s\S]*undocumented service/.test(await txt()));
+  await p3.screenshot({ path: `${out}/16b-family-experiment.png` });
+  await p3.close(); }
+
 { const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await ctx2.route(/steamstatic\.com/, r => r.fulfill({ status: 204 }));
   const p2 = await ctx2.newPage(); await p2.goto(base); await p2.waitForTimeout(500);
