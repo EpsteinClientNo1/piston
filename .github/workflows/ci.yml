@@ -48,6 +48,9 @@ jobs:
       - name: Lint (JavaScript)
         run: npm run lint
 
+      - name: Release version files agree
+        run: node scripts/check-release-version.mjs
+
       - name: No undocumented store endpoints
         run: npm run check:endpoints
 

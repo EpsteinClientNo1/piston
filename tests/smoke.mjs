@@ -71,6 +71,15 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
       if (cmd === 'plugin:event|listen') { (listeners[a.event] = listeners[a.event] || []).push(a.handler); return a.handler; }
       if (cmd === 'plugin:event|unlisten') return null;
       if (cmd === 'steam_bridge_status') { if (window.__bridgeFails) throw 'the bridge is not answering'; return window.__bridge; }
+      /* updates: this build has no updater key unless a test says so; checks and installs are recorded in __calls */
+      const up = window.__upd || (window.__upd = { configured: false, current: '0.1.0', found: null, fail: false });
+      if (cmd === 'update_status') return { configured: up.configured, current: up.current };
+      if (cmd === 'update_check') {
+        if (!up.configured) return { state: 'unconfigured' };
+        if (up.fail) throw { code: 'update', message: 'Couldn’t check for updates: connection refused' };
+        return up.found ? { state: 'available', ...up.found } : { state: 'upToDate' };
+      }
+      if (cmd === 'update_install') { up.installed = true; return null; }
       if (cmd === 'steam_bridge_open') return { steamInstalled: window.__bridge.installed, steamRunning: window.__bridge.running };
       /* test-only account data; the real values come from Steam through Rust. Errors have the shape Rust sends. */
       const KEY = 'ABCDEF0123456789ABCDEF0123456789';
@@ -556,6 +565,42 @@ check('no Steam: tiles fall back to plain Play', await page.locator('.grid .tile
 check('no Steam: no Installed set is offered', !/Installed/.test(await page.locator('#side').innerText()));
 
 await page.locator('.tile .playfab').first().click({ force: true }).catch(() => {});
+
+/* updates: off in a build without an updater key, and nothing is fetched on its own */
+await page.locator('[data-act=account]').click(); await settle();
+{ const menu = await page.locator('.pop').innerText();
+  check('a build without an updater key says updates are off and shows the version', /Updates are off in this build/.test(menu) && /Piston 0\.1\.0/.test(menu));
+  check('the off state offers no check button', !(await page.getByRole('menuitem', { name: /Check for updates/ }).count())); }
+check('nothing asks Rust to check for updates by itself', !(await page.evaluate(() => window.__calls.some(c => c[0] === 'update_check' || c[0] === 'update_install'))));
+await page.keyboard.press('Escape');
+
+/* a build with an updater key: check on request, then install what the check found */
+{ const p3 = await ctx.newPage(); const e3 = []; p3.on('pageerror', e => e3.push(String(e)));
+  await p3.addInitScript(() => { window.__upd = { configured: true, current: '0.1.0', found: { version: '0.2.0', notes: 'Fixes.', date: null }, fail: false }; });
+  await p3.route(/steamstatic\.com/, r => r.fulfill({ status: 204 }));
+  await p3.goto(base); await p3.waitForTimeout(600);
+  const calls3 = n => p3.evaluate(n => window.__calls.filter(c => c[0] === n).length, n);
+  await p3.locator('[data-act=account]').click(); await p3.waitForTimeout(250);
+  check('a configured build offers Check for updates', await p3.getByRole('menuitem', { name: /Check for updates/ }).count() === 1);
+  check('opening the menu does not check', await calls3('update_check') === 0);
+  await p3.getByRole('menuitem', { name: /Check for updates/ }).click(); await p3.waitForTimeout(400);
+  check('the check asks Rust once', await calls3('update_check') === 1);
+  await p3.locator('[data-act=account]').click(); await p3.waitForTimeout(250);
+  check('the menu offers to install the version that was found', await p3.getByRole('menuitem', { name: /Install Piston 0\.2\.0 and restart/ }).count() === 1);
+  await p3.screenshot({ path: `${out}/17-update-available.png` });
+  await p3.getByRole('menuitem', { name: /Install Piston 0\.2\.0/ }).click(); await p3.waitForTimeout(400);
+  check('installing asks Rust to install', await calls3('update_install') === 1);
+  await p3.reload(); await p3.waitForTimeout(500);
+  await p3.evaluate(() => { window.__upd.found = null; });
+  await p3.locator('[data-act=account]').click(); await p3.waitForTimeout(250);
+  await p3.getByRole('menuitem', { name: /Check for updates/ }).click(); await p3.waitForTimeout(400);
+  check('an up to date build says so', /Piston is up to date/.test(await p3.locator('.toasts').innerText()));
+  await p3.evaluate(() => { window.__upd.fail = true; });
+  await p3.locator('[data-act=account]').click(); await p3.waitForTimeout(250);
+  await p3.getByRole('menuitem', { name: /check again/ }).click(); await p3.waitForTimeout(400);
+  check('a failed check says why and offers another try', /Couldn’t check for updates/.test(await p3.locator('.toasts').innerText()));
+  check('update flows throw no page errors', e3.length === 0); if (e3.length) console.log(e3);
+  await p3.close(); }
 check('no page errors', errors.length === 0); if (errors.length) console.log(errors);
 /* plain browser (no Tauri): sign-in must say it needs the desktop app instead of failing quietly */
 { const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
