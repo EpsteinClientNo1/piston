@@ -65,6 +65,7 @@ function loader(fetch, store = x => x) {
     has: k => ok.has(+k),
     failed: k => bad.has(+k),
     reset: () => bad.clear(),
+    clear: () => { ok.clear(); bad.clear(); },
     load(k, ...rest) {
       k = +k;
       if (ok.has(k)) return Promise.resolve(ok.get(k));
@@ -158,4 +159,6 @@ export const strict = {
   getReviews: id => reviewsL.get(id), loadReviews: id => reviewsL.load(id), reviewsFailed: id => reviewsL.failed(id),
   getPlayers: id => playersL.get(id), loadPlayers: id => playersL.load(id), playersFailed: id => playersL.failed(id),
   retry() { newsL.reset(); reviewsL.reset(); playersL.reset(); },
+  /* the language choice changed: pick again from what Rust has cached, without asking Steam */
+  resetNews() { newsL.clear(); bump(); },
 };

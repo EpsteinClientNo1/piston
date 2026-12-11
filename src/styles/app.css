@@ -362,3 +362,25 @@ dialog.key-dlg .eg-dialog{width:min(460px,calc(100vw - 32px))}
 /* no art from Steam at all: the game's title on its tile, with its small Steam icon above when it has one */
 .cover .appicon{position:relative;display:block;width:32px;height:32px;border-radius:6px;background-size:cover;background-position:center;margin-bottom:8px;flex:none}
 .cover.wide .appicon{display:none}
+
+/* settings page, collections, offline note */
+.settings{display:flex;flex-direction:column;gap:20px;max-width:880px}
+.settings .t1{margin:0 0 4px}
+.set{padding:20px 24px}
+.set .t2{margin:0 0 6px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 0;border-top:1px solid var(--stroke-idle)}
+.set .t2 + .setrow{border-top:0}
+.setrow .st{min-width:0;flex:1}
+.setrow .st .cap{margin-top:2px;overflow-wrap:anywhere}
+.setrow .sc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:60%}
+.setnote{padding:12px 0 0}
+.setchips{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 14px}
+.side-hint{padding:4px 12px 0}
+.offline-note{display:flex;align-items:center;gap:12px;padding:12px 16px;margin-bottom:16px}
+.offline-note .eg-icon{flex:none;color:var(--ink-muted)}
+.offline-note .cap{flex:1}
+.head .actions{margin-left:auto;margin-right:12px}
+@media (max-width:760px){
+  .setrow{flex-direction:column;align-items:stretch}
+  .setrow .sc{justify-content:flex-start;max-width:none}
+}

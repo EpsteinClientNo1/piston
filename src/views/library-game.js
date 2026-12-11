@@ -2,6 +2,7 @@ import { S } from '../state.js';
 import { esc, safeUrl, dateLabel } from '../lib/util.js';
 import { ic, btn, ibtn, tabs, stat, art, bar } from '../ui/kit.js';
 import { hours, signedIn, needsKey, PLATFORM_NAMES } from '../data/account.js';
+import { routed } from '../data/art.js';
 import { getAch, achFailed } from '../data/achievements.js';
 import { isFav } from '../data/library.js';
 import { getNews, newsFailed } from '../data/steam.js';
@@ -12,7 +13,7 @@ import { mainButton, stateCard, installRows } from '../ui/install.js';
 export function gamePage(g) {
   const s = g.sd;
   if (!s) return `${art(g, 'gband', 250, `<div style="position:relative"><button class="link" type="button" data-act="back">${ic('ArrowLeft01Icon', 14)} Back</button><h1 class="t1" style="margin-top:12px">Loading…</h1></div>`)}<div class="page"></div>`;
-  const logo = safeUrl(s.logo);
+  const logo = routed(safeUrl(s.logo));
   const title = `${logo ? `<img class="glogo" src="${logo}" alt=""><h1 class="t1 glogo-fb" style="margin-top:12px" hidden>${esc(g.title)}</h1>` : `<h1 class="t1" style="margin-top:12px">${esc(g.title)}</h1>`}`;
   return `${art(g, 'gband', 250, `<div style="position:relative"><button class="link" type="button" data-act="back">${ic('ArrowLeft01Icon', 14)} Back</button>${title}</div>
     <div class="actions" style="position:relative">${mainButton(g.id)}${btn('Store page', { variant: 'raised', trail: 'ArrowUpRight01Icon', act: 'sapp', arg: g.id })}${ibtn('FavouriteIcon', isFav(g.id) ? 'Remove from favourites' : 'Add to favourites', 'fav', g.id)}${ibtn('MoreHorizontalIcon', 'More', 'more', g.id)}</div>`, 'div', ' data-spec="Library hero · 3840 × 1240 · no text · key art inside the 860 × 380 centre · logo 1280 × 720 max, PNG"')}

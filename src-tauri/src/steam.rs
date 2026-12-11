@@ -79,10 +79,14 @@ impl std::fmt::Display for Fetch {
     }
 }
 
-pub(crate) fn cache_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
+pub(crate) fn cache_dir(app: &AppHandle) -> Option<PathBuf> {
     let dir = app.path().app_cache_dir().ok()?.join("steam");
     std::fs::create_dir_all(&dir).ok()?;
-    Some(dir.join(name))
+    Some(dir)
+}
+
+pub(crate) fn cache_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
+    Some(cache_dir(app)?.join(name))
 }
 
 pub(crate) fn read_cache(path: &PathBuf, ttl: Option<Duration>) -> Option<Value> {

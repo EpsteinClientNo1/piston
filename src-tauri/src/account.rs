@@ -18,12 +18,12 @@ use std::{
 
 use serde::Serialize;
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, State};
 use tokio::sync::Notify;
 
 use crate::{
-    openid,
-    steam::SteamClient,
+    openid, saved_library,
+    steam::{cache_dir, SteamClient},
     webapi::{self, ApiError},
 };
 
@@ -165,7 +165,7 @@ pub async fn steam_session(acct: State<'_, Account>, client: State<'_, SteamClie
 
 /// Send the person to Steam's login page in their browser and wait for them to come back signed in.
 #[tauri::command]
-pub async fn steam_sign_in(acct: State<'_, Account>, client: State<'_, SteamClient>) -> Result<Profile, ApiError> {
+pub async fn steam_sign_in(app: AppHandle, acct: State<'_, Account>, client: State<'_, SteamClient>) -> Result<Profile, ApiError> {
     let fail = |m: String| ApiError::new("sign_in", m);
     let cancel = Arc::new(Notify::new());
     if let Some(old) = acct.signing.lock().unwrap().replace(cancel.clone()) {
@@ -191,6 +191,7 @@ pub async fn steam_sign_in(acct: State<'_, Account>, client: State<'_, SteamClie
     if previous.as_deref() != Some(id.as_str()) {
         acct.held.lock().unwrap().key = None;
         forget(KEY_ENTRY);
+        forget_saved_library(&app); /* the other account's saved library does not stay behind */
     } else if !acct.has_key() {
         let saved = recall(KEY_ENTRY).and_then(|k| webapi::clean_key(&k).ok());
         acct.held.lock().unwrap().key = saved.map(ApiKey);
@@ -225,16 +226,18 @@ pub async fn steam_save_api_key(acct: State<'_, Account>, client: State<'_, Stea
 
 /// Forget the key but stay signed in.
 #[tauri::command]
-pub async fn steam_remove_api_key(acct: State<'_, Account>) -> Result<Profile, ApiError> {
+pub async fn steam_remove_api_key(app: AppHandle, acct: State<'_, Account>) -> Result<Profile, ApiError> {
     let id = acct.steamid().ok_or_else(|| ApiError::new("not_signed_in", "Sign in with Steam first."))?;
     acct.held.lock().unwrap().key = None;
     forget(KEY_ENTRY);
+    /* without a key the library is hidden, so its saved copy goes too */
+    forget_saved_library(&app);
     Ok(generic(&id, persisted_now(&acct), false))
 }
 
 /// Forget the account everywhere: memory and the credential store.
 #[tauri::command]
-pub async fn steam_sign_out(acct: State<'_, Account>) -> Result<(), ApiError> {
+pub async fn steam_sign_out(app: AppHandle, acct: State<'_, Account>) -> Result<(), ApiError> {
     if let Some(c) = acct.signing.lock().unwrap().take() {
         c.notify_one();
     }
@@ -242,15 +245,45 @@ pub async fn steam_sign_out(acct: State<'_, Account>) -> Result<(), ApiError> {
     forget(ID_ENTRY);
     forget(KEY_ENTRY);
     forget(LEGACY_ENTRY);
+    forget_saved_library(&app);
     Ok(())
 }
 
 /// The signed-in person's owned games (id, name, playtime, last played), from the documented Web API.
 #[tauri::command]
-pub async fn steam_owned_games(acct: State<'_, Account>, client: State<'_, SteamClient>) -> Result<Vec<Value>, ApiError> {
+pub async fn steam_owned_games(app: AppHandle, acct: State<'_, Account>, client: State<'_, SteamClient>) -> Result<Vec<Value>, ApiError> {
     let id = acct.steamid().ok_or_else(|| ApiError::new("not_signed_in", "Sign in with Steam first."))?;
     let key = acct.key().ok_or_else(|| ApiError::new("no_key", "Add your Steam Web API key to load your games."))?;
-    webapi::owned_games(&client, webapi::BASE, &key, &id).await
+    let games = webapi::owned_games(&client, webapi::BASE, &key, &id).await?;
+    /* keep what Steam just said, for the next time Steam cannot be reached (best effort: a full disk must not hide the list) */
+    if let Some(dir) = cache_dir(&app) {
+        saved_library::save(&dir, &id, &games, saved_library::now());
+    }
+    Ok(games)
+}
+
+/// The list saved by the last successful load, for the signed-in account only. The UI asks for it when Steam cannot be
+/// reached, and says plainly that it is an older copy.
+#[tauri::command]
+pub async fn steam_saved_library(app: AppHandle, acct: State<'_, Account>) -> Result<Option<saved_library::Saved>, ApiError> {
+    let id = acct.steamid().ok_or_else(|| ApiError::new("not_signed_in", "Sign in with Steam first."))?;
+    if !acct.has_key() {
+        return Ok(None);
+    }
+    Ok(cache_dir(&app).and_then(|d| saved_library::load(&d, &id)))
+}
+
+/// Delete the saved library from this device (the settings page offers this).
+#[tauri::command]
+pub async fn steam_forget_saved_library(app: AppHandle) -> Result<(), ApiError> {
+    forget_saved_library(&app);
+    Ok(())
+}
+
+fn forget_saved_library(app: &AppHandle) {
+    if let Some(dir) = cache_dir(app) {
+        saved_library::clear(&dir);
+    }
 }
 
 /// Display names for other people's SteamIDs (the owners of games borrowed through Family Sharing), from the documented

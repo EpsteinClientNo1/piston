@@ -14,7 +14,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pickNews, dominantScript } from '../src/lib/news.js';
+import { pickNews, dominantScript, setChosenLanguages } from '../src/lib/news.js';
+import * as C from '../src/lib/collections.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -44,7 +45,7 @@ const bridgeState = {
   apps: [app(1145360, 'Hades'), app(413150, 'Stardew Valley'), app(1493710, 'Proton Experimental', { isTool: true })], issues: [],
 };
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.PISTON_CHROMIUM || undefined });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
 await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => {
   window.__calls = []; window.__catalogue = 'ready';
@@ -74,7 +75,7 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
       const KEY = 'ABCDEF0123456789ABCDEF0123456789';
       const profile = hasKey => ({ steamid: '76561198000000000', name: hasKey ? 'Test Player' : 'Steam user', avatar: hasKey ? 'https://avatars.steamstatic.com/test_full.jpg' : '', persisted: true, hasKey });
       const st = window.__acct || (window.__acct = { hasKey: false, scenario: 'ok' });
-      if (cmd === 'steam_session') return null;
+      if (cmd === 'steam_session') return window.__session ? profile(st.hasKey) : null;
       if (cmd === 'steam_sign_in') return profile(st.hasKey);
       if (cmd === 'steam_cancel_sign_in') return null;
       if (cmd === 'steam_save_api_key') {
@@ -86,7 +87,9 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
       if (cmd === 'steam_player_names') return (a.ids || []).includes('76561198000000001') ? [{ steamid: '76561198000000001', name: 'Dad' }] : [];
       if (cmd === 'steam_owned_games') {
         if (!st.hasKey) throw { code: 'no_key', message: 'Add your Steam Web API key to load your games.' };
+        if (st.scenario === 'offline') throw { code: 'network', message: 'Couldn’t reach Steam. Check your connection and try again.' };
         if (st.scenario === 'private') throw { code: 'private', message: 'Steam didn’t share your game list. Set “Game details” to Public in your Steam privacy settings.' };
+        window.__saved = { savedAt: 1796000000, games: [{ appid: 413150, name: 'Stardew Valley', playtime_forever: 5400, rtime_last_played: 1796000000 }, { appid: 1145360, name: 'Hades', playtime_forever: 90, rtime_last_played: 1790000000 }] };
         return [
           { appid: 413150, name: 'Stardew Valley', playtime_forever: 5400, rtime_last_played: 1796000000, playtime_2weeks: 120, playtime_windows_forever: 5000, playtime_mac_forever: 0, playtime_linux_forever: 0, playtime_deck_forever: 400 },
           { appid: 1145360, name: 'Hades', playtime_forever: 90, rtime_last_played: 1790000000 },
@@ -108,6 +111,20 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
         ] };
       }
       if (cmd === 'steam_sign_out') { st.hasKey = false; return null; }
+      /* what Rust's settings, saved-library and art-cache commands answer (src-tauri/src/settings.rs, account.rs) */
+      const S = window.__settings || (window.__settings = { steamPath: null, steamPathOk: true, pollBusyMs: 1000, pollIdleMs: 3000, artCacheMb: 500, artFiles: 40, artBytes: 2400000,
+        choices: { pollBusyMs: [500, 1000, 2000, 5000], pollIdleMs: [3000, 10000, 30000, 60000], artCacheMb: [200, 500, 1000, 2000] } });
+      if (cmd === 'settings_get') return S;
+      if (cmd === 'settings_set_steam_path') {
+        if (a.path && /bad/.test(a.path)) throw 'That folder has no steamapps folder in it. Pick the Steam folder itself (the one that holds steamapps), not a game or a drive.';
+        S.steamPath = a.path; return S;
+      }
+      if (cmd === 'settings_set_polling') { S.pollBusyMs = a.busyMs; S.pollIdleMs = a.idleMs; return S; }
+      if (cmd === 'settings_set_art_cache') { S.artCacheMb = a.mb; return S; }
+      if (cmd === 'art_cache_clear') { S.artFiles = 0; S.artBytes = 0; return S; }
+      if (cmd === 'art_cache_reset_memory') return null;
+      if (cmd === 'steam_saved_library') return window.__saved || null;
+      if (cmd === 'steam_forget_saved_library') { window.__saved = null; return null; }
       throw 'unknown command ' + cmd;
     },
   };
@@ -161,6 +178,30 @@ await page.screenshot({ path: `${out}/3-news.png` });
   check('news picker: Russian reader also gets Cyrillic posts', ids(['ru', 'en']) === 'B,Обновление,A');
   check('news picker: a full count prefers official posts over newer press', pickNews(items, 1, ['en']).map(i => i.title).join() === 'A');
   check('news picker: script detection ignores a few foreign names in an English post', dominantScript('Patch notes for Саша and friends, thanks for playing') === 'Latin');
+}
+
+{ /* the pure collection rules */
+  const d = C.empty(), me = '76561198000000000';
+  const a = C.create(d, 'local', '  Co-op   nights ');
+  check('collections: a name is trimmed and spaces collapsed', a.ok && C.listOf(d, 'local')[0].name === 'Co-op nights');
+  check('collections: a duplicate name is refused whatever its case', !C.create(d, 'local', 'co-OP nights').ok && /already/.test(C.create(d, 'local', 'CO-OP NIGHTS').error));
+  check('collections: empty and over-long names are refused', !C.create(d, 'local', '   ').ok && !C.create(d, 'local', 'x'.repeat(C.MAX_NAME + 1)).ok);
+  check('collections: the same name may belong to another account', C.create(d, me, 'Co-op nights').ok && C.listOf(d, me).length === 1);
+  check('collections: renaming to its own name (other case) is allowed, to another collection’s is not', (() => { const b = C.create(d, 'local', 'Backlog'); return C.rename(d, 'local', b.id, 'BACKLOG').ok && !C.rename(d, 'local', b.id, 'Co-op nights').ok; })());
+  check('collections: a game toggles in and out', C.toggle(d, 'local', a.id, 413150).in === true && C.listOf(d, 'local')[0].games.join() === '413150' && C.toggle(d, 'local', a.id, '413150').in === false && !C.listOf(d, 'local')[0].games.length);
+  check('collections: a bad id or app is refused', !C.toggle(d, 'local', 'nope', 1).ok && !C.toggle(d, 'local', a.id, -4).ok && !C.toggle(d, 'local', a.id, 'x').ok);
+  check('collections: deleting one leaves the others', C.remove(d, 'local', a.id).ok && C.listOf(d, 'local').map(c => c.name).join() === 'BACKLOG' && !C.remove(d, 'local', a.id).ok);
+  const again = C.parse(JSON.stringify(d));
+  check('collections: storage round-trips', JSON.stringify(again) === JSON.stringify(d));
+  check('collections: junk in storage is dropped, not trusted', JSON.stringify(C.parse('not json')) === JSON.stringify(C.empty()) && C.listOf(C.parse(JSON.stringify({ owners: { local: [{ id: '<script>', name: 'x', games: [1] }, { id: 'cabc123', name: '  ', games: [] }, { id: 'cabc124', name: 'Ok', games: [1, 1, 'a', -2, 5] }], '../x': [{ id: 'cabc125', name: 'Y', games: [] }] } })), 'local').map(c => c.name + ':' + c.games).join() === 'Ok:1,5');
+}
+{ /* the news language choice replaces the system's list until it is cleared */
+  const items = [{ title: 'Обновление', text: 'исправления', date: 5, feed: 'x' }, { title: 'Patch', text: 'english', date: 4, feed: 'x' }];
+  setChosenLanguages(['ru']);
+  check('news languages: a chosen language lets its script through even for an English system', pickNews(items, 3).map(i => i.title).join() === 'Обновление,Patch');
+  setChosenLanguages([]);
+  check('news languages: choosing none leaves Latin only', pickNews(items, 3).map(i => i.title).join() === 'Patch');
+  setChosenLanguages(null);
 }
 
 await page.locator('[data-act=nav][data-arg=store]').first().click(); await settle();
@@ -463,8 +504,171 @@ await page.locator('[data-act=nav][data-arg=library]').first().click(); await se
 check('no Steam: tiles fall back to plain Play', await page.locator('.grid .tile .playfab[data-act=play]').count() === 12 && await page.locator('.inst').count() === 0);
 check('no Steam: no Installed set is offered', !/Installed/.test(await page.locator('#side').innerText()));
 
+
+/* ---------------- collections (starter library, signed out) ---------------- */
+const side = async () => (await page.locator('#side').innerText()).replace(/\s+/g, ' ');
+const dlg = page.locator('dialog.key-dlg');
+const dlgSave = () => dlg.locator('.eg-dialog__foot button').nth(1).click();
+check('collections: the sidebar offers to make the first one', /Collections/.test(await side()) && /Make a collection with \+/.test(await side()));
+await page.locator('#side [data-act=colnew]').click(); await settle();
+check('collections: the new-collection dialog opens', await dlg.isVisible());
+await dlg.locator('input').fill('   '); await dlgSave(); await settle();
+check('collections: an empty name is refused in the dialog', /Give the collection a name/.test(await dlg.innerText()) && await dlg.isVisible());
+await dlg.locator('input').fill('Co-op nights'); await dlgSave(); await settle();
+check('collections: a new collection shows in the sidebar, empty', !(await dlg.count()) && /Co-op nights 0/.test(await side()));
+await page.locator('#side [data-act=colnew]').click(); await settle();
+await dlg.locator('input').fill('co-OP Nights'); await dlgSave(); await settle();
+check('collections: a duplicate name is refused', /already have a collection/.test(await dlg.innerText()));
+await dlg.locator('.eg-dialog__foot button').nth(0).click(); await settle();
+await page.locator('#side').getByText('Co-op nights').click(); await settle();
+check('collections: an empty collection says how to fill it', /no games yet/.test(await stage()) && await page.locator('.stage h2', { hasText: 'Co-op nights' }).count() === 1);
+await page.locator('#side').getByText('All games').click(); await settle();
+const heroTitle = (await page.locator('.hero h1').innerText()).trim();
+await page.locator('.hero [data-act=more]').click(); await settle();
+await page.locator('.pop').getByText('Add to collection…').click(); await settle();
+check('collections: the menu lists collections and a way to make a new one', /Co-op nights/.test(await page.locator('.pop').innerText()) && /New collection…/.test(await page.locator('.pop').innerText()));
+await page.locator('.pop').getByText('Co-op nights').click(); await settle();
+check('collections: adding a game updates the count', /Co-op nights 1/.test(await side()));
+await page.locator('#side').getByText('Co-op nights').click(); await settle();
+check('collections: the collection lists that game only', await page.locator('.grid .tile').count() === 1 && (await page.locator('.grid .tile .ct').textContent()).includes(heroTitle));
+await page.screenshot({ path: `${out}/17-collection.png` });
+await page.locator('.hero [data-act=more]').click(); await settle();
+await page.locator('.pop').getByText('Add to collection…').click(); await settle();
+check('collections: a collection holding the game is ticked', await page.locator('.pop .eg-dropmenu__item:has-text("Co-op nights") .eg-icon').count() >= 2);
+await page.keyboard.press('Escape');
+await page.locator('.stage [data-act=colrename]').click(); await settle();
+check('collections: rename opens with the current name', await dlg.locator('input').inputValue() === 'Co-op nights');
+await dlg.locator('input').fill('Friday co-op'); await dlgSave(); await settle();
+check('collections: renaming changes the sidebar and the page', /Friday co-op 1/.test(await side()) && await page.locator('.stage h2', { hasText: 'Friday co-op' }).count() === 1);
+await page.reload(); await settle(); await page.waitForTimeout(400);
+check('collections: they are still there after a restart', /Friday co-op 1/.test(await side()));
+check('collections: stored on this device, grouped by owner', await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('piston.collections.v1')); return Object.keys(v.owners).join() === 'local' && v.owners.local[0].name === 'Friday co-op'; }));
+
+/* the same page, signed in: the account has its own collections */
+await page.evaluate(() => { window.__acct.hasKey = true; });
+await page.locator('[data-act=account]').click(); await settle();
+await page.locator('.pop').getByText('Sign in with Steam').click(); await page.waitForTimeout(800);
+check('collections: another account does not see the starter library’s collections', !/Friday co-op/.test(await side()) && /Make a collection with \+/.test(await side()));
+await page.locator('#side [data-act=colnew]').click(); await settle();
+await dlg.locator('input').fill('Finish these'); await dlgSave(); await settle();
+await page.locator('.hero [data-act=more]').click(); await settle();
+await page.locator('.pop').getByText('Add to collection…').click(); await settle();
+await page.locator('.pop').getByText('Finish these').click(); await settle();
+check('collections: an owned game goes in the account’s own collection', /Finish these 1/.test(await side()));
+await page.locator('#side').getByText('Finish these').click(); await settle();
+check('collections: it lists the owned game with its playtime', await page.locator('.grid .tile').count() === 1 && /played/.test(await page.locator('.grid .tile').innerText()));
+
+/* ---------------- settings ---------------- */
+await page.keyboard.press('Control+,'); await settle();
+check('settings: Ctrl+, opens the page', await page.locator('.settings h1').count() === 1 && (await calls('settings_get')).length >= 1);
+check('settings: every section is there', await page.locator('.settings section.set').count() === 4);
+check('settings: signed in shows the account and key rows', /Test Player/.test(await stage()) && /Replace key/.test(await stage()) && /Remove key/.test(await stage()));
+check('settings: the key is never printed', !/ABCDEF0123456789/.test(await page.locator('body').innerText()));
+await page.screenshot({ path: `${out}/18-settings.png` });
+await page.locator('[data-act=steamdlg]').click(); await settle();
+await dlg.locator('input').fill('D:\\\\bad'); await dlgSave(); await settle();
+check('settings: a folder without steamapps is refused with Rust’s reason', /no steamapps folder/.test(await dlg.innerText()) && await dlg.isVisible());
+await dlg.locator('input').fill('"D:\\\\Games\\\\Steam"'); await dlgSave(); await settle();
+check('settings: a good folder is sent to Rust and shown', JSON.stringify((await calls('settings_set_steam_path')).pop()).includes('Games') && /Using the folder you chose/.test(await stage()));
+await page.locator('[data-act=steamauto]').click(); await settle();
+check('settings: automatic detection sends no folder', (await calls('settings_set_steam_path')).pop().path === null && !(await page.locator('[data-act=steamauto]').count()));
+await page.locator('[data-act=pollbusy][data-arg="2000"]').click(); await settle();
+check('settings: the download check interval goes to Rust with the other one unchanged', JSON.stringify((await calls('settings_set_polling')).pop()) === '{"busyMs":2000,"idleMs":3000}' && await page.locator('[data-act=pollbusy][data-arg="2000"]').getAttribute('aria-selected') === 'true');
+await page.locator('[data-act=pollidle][data-arg="30000"]').click(); await settle();
+check('settings: the idle interval keeps the busy one', JSON.stringify((await calls('settings_set_polling')).pop()) === '{"busyMs":2000,"idleMs":30000}');
+check('settings: news starts automatic', await page.locator('[data-act=newsmode][data-arg=auto]').getAttribute('aria-selected') === 'true' && await page.locator('.setchips').count() === 0);
+await page.locator('[data-act=newsmode][data-arg=chosen]').click(); await settle();
+check('settings: choosing offers the languages', await page.locator('.setchips button').count() === 13);
+await page.locator('.setchips button:has-text("Russian")').click(); await settle();
+check('settings: a language is toggled and remembered', await page.locator('.setchips button:has-text("Russian")').getAttribute('aria-pressed') === 'true' && await page.evaluate(() => JSON.parse(localStorage.getItem('piston.settings.v1')).newsLanguages.includes('ru')));
+await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
+await page.locator('.grid .tile').first().click(); await settle();
+await page.getByRole('tab', { name: 'What’s new' }).click(); await settle();
+check('settings: the news list now includes Russian posts', (await page.locator('.post').allInnerTexts()).some(t => /\p{Script=Cyrillic}/u.test(t)));
+await page.locator('.gband [data-act=back]').click(); await settle();
+await page.keyboard.press('Control+,'); await settle();
+await page.locator('[data-act=newsmode][data-arg=auto]').click(); await settle();
+check('settings: automatic goes back to the system list', await page.evaluate(() => JSON.parse(localStorage.getItem('piston.settings.v1')).newsLanguages === null));
+check('settings: the saved library says when Steam last answered', /games, as Steam said/.test(await stage()) && /Forget saved copy/.test(await stage()));
+check('settings: the cover cache shows its size', /40 pictures, 2\.4 MB/.test(await stage()));
+await page.locator('[data-act=artmax][data-arg="1000"]').click(); await settle();
+check('settings: the cache limit goes to Rust', (await calls('settings_set_art_cache')).pop().mb === 1000);
+await page.locator('[data-act=warm]').click(); await page.waitForTimeout(1500);
+check('settings: saving covers walks the whole library and says what it found', /\d+ of \d+ checked, \d+ saved/.test(await stage()));
+await page.locator('[data-act=artclear]').click(); await settle();
+check('settings: deleting covers asks Rust and the count drops', (await calls('art_cache_clear')).length === 1 && /0 pictures/.test(await stage()));
+await page.locator('[data-act=libclear]').click(); await settle();
+check('settings: forgetting the saved library asks Rust', (await calls('steam_forget_saved_library')).length === 1);
+await page.screenshot({ path: `${out}/19-settings-offline.png` });
+check('settings: opening it again does not loop the settings call', await (async () => { const n = (await calls('settings_get')).length; await page.waitForTimeout(900); return (await calls('settings_get')).length === n; })());
+await page.locator('[data-act=signout]').click(); await settle();
+check('settings: signing out from the page goes back to the starter library', !(await page.locator('[data-act=signout]').count()) && /Not signed in/.test(await stage()));
+check('settings: sign-out also asks Rust to drop the saved library (through sign out)', (await calls('steam_sign_out')).length >= 1);
+await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
+check('collections: signing out brings the starter library’s collections back', /Friday co-op 1/.test(await side()) && !/Finish these/.test(await side()));
+await page.locator('#side').getByText('Friday co-op').click(); await settle();
+await page.locator('.stage [data-act=coldelete]').click(); await settle();
+check('collections: deleting one returns to All games and leaves the games alone', /All games/.test(await stage()) && !/Friday co-op/.test(await side()) && await page.locator('.grid .tile').count() === 12);
+
 await page.locator('.tile .playfab').first().click({ force: true }).catch(() => {});
 check('no page errors', errors.length === 0); if (errors.length) console.log(errors);
+/* ---------------- offline: the saved library and the art cache ---------------- */
+{ const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  await ctx3.addInitScript(({ news, bridgeState }) => {
+    window.__calls = []; window.__bridge = bridgeState;
+    /* signed in from the start, Steam unreachable, with a copy saved by an earlier run */
+    window.__session = true; window.__acct = { hasKey: true, scenario: sessionStorage.getItem('scenario') || 'offline' };
+    window.__saved = { savedAt: 1796000000, games: [{ appid: 413150, name: 'Stardew Valley', playtime_forever: 5400, rtime_last_played: 1796000000 }, { appid: 1145360, name: 'Hades', playtime_forever: 90, rtime_last_played: 1790000000 }] };
+    const cbs = {}, listeners = {}; let cbn = 0;
+    const profile = { steamid: '76561198000000000', name: 'Test Player', avatar: '', persisted: true, hasKey: true };
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+      transformCallback: cb => { cbs[++cbn] = cb; return cbn; },
+      /* the real one encodes the whole path, slashes included */
+      convertFileSrc: (path, protocol) => `http://${protocol}.localhost/${encodeURIComponent(path)}`,
+      invoke: async (cmd, a) => {
+        window.__calls.push([cmd, a]);
+        if (cmd === 'steam_session') return profile;
+        if (cmd === 'steam_owned_games') {
+          if (window.__acct.scenario === 'offline') throw { code: 'network', message: 'Couldn’t reach Steam. Check your connection and try again.' };
+          if (window.__acct.scenario === 'private') throw { code: 'private', message: 'Steam didn’t share your game list.' };
+          return [{ appid: 413150, name: 'Stardew Valley', playtime_forever: 6000, rtime_last_played: 1797000000 }, { appid: 1145360, name: 'Hades', playtime_forever: 90, rtime_last_played: 1790000000 }, { appid: 1245620, name: 'ELDEN RING', playtime_forever: 0, rtime_last_played: 0 }];
+        }
+        if (cmd === 'steam_saved_library') return window.__saved;
+        if (cmd === 'art_cache_reset_memory') return null;
+        if (cmd === 'steam_news') return news;
+        if (cmd === 'store_names') return {};
+        if (cmd === 'plugin:event|listen') { (listeners[a.event] = listeners[a.event] || []).push(a.handler); return a.handler; }
+        if (cmd === 'plugin:event|unlisten') return null;
+        if (cmd === 'steam_bridge_status') return window.__bridge;
+        throw 'unknown command ' + cmd;
+      },
+    };
+  }, { news, bridgeState });
+  /* the art cache answers piston-art; nothing may reach Steam's CDN directly from the app */
+  const artAsked = [], cdnAsked = [];
+  await ctx3.route(/steamstatic\.com/, r => { cdnAsked.push(r.request().url()); return r.fulfill({ status: 404, body: '' }); });
+  await ctx3.route(/piston-art\.localhost/, r => { artAsked.push(decodeURIComponent(new URL(r.request().url()).pathname.slice(1))); return r.fulfill({ contentType: 'image/svg+xml', body: svg }); });
+  const p3 = await ctx3.newPage(); const errors3 = []; p3.on('pageerror', e => errors3.push(String(e)));
+  await p3.goto(base); await p3.waitForTimeout(900);
+  const calls3 = n => p3.evaluate(n => window.__calls.filter(c => c[0] === n).length, n);
+  check('offline: with Steam unreachable the saved library is shown', await p3.locator('.grid .tile').count() === 2 && /Stardew Valley/.test(await p3.locator('.grid').textContent()) && /Hades/.test(await p3.locator('.grid').textContent()));
+  check('offline: it says so, with when it was saved', /Steam couldn’t be reached/.test(await p3.locator('.offline-note').innerText()) && /saved .*2026/.test(await p3.locator('.offline-note').innerText()));
+  check('offline: the saved playtime is shown, not invented', /1\.5 h played/.test(await p3.locator('.grid').innerText()));
+  check('offline: it asked Steam first, then the saved copy', await calls3('steam_owned_games') === 1 && await calls3('steam_saved_library') === 1);
+  check('offline: covers are asked of the art cache with a fixed path, never of the CDN', artAsked.length > 0 && artAsked.every(a => /^[noi]\/\d+\/[\w.]+$/.test(a)) && cdnAsked.length === 0);
+  check('offline: the first cover asked for is the library portrait on the current CDN path', artAsked.some(a => a === 'n/413150/library_600x900.jpg'));
+  await p3.screenshot({ path: `${out}/20-offline-library.png` });
+  await p3.locator('[data-act=refreshlib]').click(); await p3.waitForTimeout(500);
+  check('offline: Try again while still offline keeps the saved library and says so', await p3.locator('.offline-note').count() === 1 && /Still can’t reach Steam/.test(await p3.locator('.toasts').innerText()));
+  await p3.evaluate(() => { window.__acct.scenario = 'ok'; window.dispatchEvent(new Event('online')); }); await p3.waitForTimeout(700);
+  check('offline: when the connection comes back the library switches to Steam’s answer', await p3.locator('.offline-note').count() === 0 && await p3.locator('.grid .tile').count() === 3 && /1\.7 h|100 h|6000|100\.0 h/.test(await p3.locator('.grid').innerText() + (await p3.locator('.hero').innerText())));
+  check('offline: coming back online tells Rust to forget its offline pause', await calls3('art_cache_reset_memory') >= 1);
+  await p3.evaluate(() => { sessionStorage.setItem('scenario', 'private'); }); await p3.reload(); await p3.waitForTimeout(900);
+  check('offline: a private profile is not hidden behind the saved copy', /Steam didn’t share your games/.test(await p3.locator('.stage').innerText()) && await p3.locator('.offline-note').count() === 0);
+  check('offline: no page errors', errors3.length === 0); if (errors3.length) console.log(errors3);
+  await ctx3.close(); }
+
 /* plain browser (no Tauri): sign-in must say it needs the desktop app instead of failing quietly */
 { const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await ctx2.route(/steamstatic\.com/, r => r.fulfill({ status: 204 }));

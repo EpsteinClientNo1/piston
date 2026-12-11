@@ -98,7 +98,7 @@ pub struct BridgeState {
     pub issues: Vec<String>,
 }
 
-type Finder = Box<dyn Fn() -> Option<PathBuf> + Send>;
+pub type Finder = Box<dyn Fn() -> Option<PathBuf> + Send>;
 
 pub struct Scanner {
     find: Finder,
@@ -111,10 +111,6 @@ pub struct Scanner {
 }
 
 impl Scanner {
-    pub fn new() -> Scanner {
-        Scanner::with_finder(Box::new(locate::find_install))
-    }
-
     pub fn with_finder(find: Finder) -> Scanner {
         Scanner { find, root: None, libs: Vec::new(), libs_stamp: None, libs_problem: None, entries: HashMap::new(), issues: HashMap::new() }
     }
@@ -206,6 +202,12 @@ impl Scanner {
             changed = true;
         }
         changed
+    }
+
+    /// Look for the install again from scratch (the person chose a different folder, or went back to auto-detection).
+    pub fn forget_install(&mut self) {
+        self.root = None;
+        self.libs_stamp = None;
     }
 
     pub fn any_working(&self) -> bool {
@@ -491,6 +493,28 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
         assert!(s.refresh());
         assert!(!s.state(false).installed);
+    }
+
+    #[test]
+    fn choosing_another_steam_folder_replaces_what_is_listed() {
+        let (a, b) = (Rig::new(), Rig::new());
+        a.put(&a.root, 1, &acf(1, "Alpha", 4, ""));
+        a.game_dir(&a.root, "Alpha");
+        b.put(&b.root, 2, &acf(2, "Beta", 4, ""));
+        b.game_dir(&b.root, "Beta");
+        let pick = std::sync::Arc::new(std::sync::Mutex::new(a.root.clone()));
+        let p = pick.clone();
+        let mut s = Scanner::with_finder(Box::new(move || Some(p.lock().unwrap().clone())));
+        s.refresh();
+        assert_eq!(names(&s.state(false)), ["Alpha"]);
+        /* the folder it found stays in use until it is told to look again */
+        *pick.lock().unwrap() = b.root.clone();
+        s.refresh();
+        assert_eq!(names(&s.state(false)), ["Alpha"]);
+        s.forget_install();
+        assert!(s.refresh());
+        assert_eq!(names(&s.state(false)), ["Beta"]);
+        assert_eq!(s.state(false).install_path.as_deref(), b.root.to_str());
     }
 
     #[test]

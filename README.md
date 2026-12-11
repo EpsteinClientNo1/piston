@@ -38,8 +38,10 @@ src/
     library.js         local library list, favourites, recents (localStorage)
     bridge.js          what the local Steam client has on disk (installed apps, states, progress) and steam:// hand-offs
     downloads.js       the download queue, derived from the bridge
+    collections.js     the person's own collections (localStorage, per account); the rules are in lib/collections.js
+    settings.js        news languages (localStorage) and the settings Rust holds
     model.js           the small "game" shape the views draw
-  views/               library, library game page, store, store game page, downloads
+  views/               library, library game page, store, store game page, downloads, settings
   ui/                  HTML builders (kit.js), install badges and buttons (install.js), icons, news post
   styles/              tokens.css (design tokens), app.css
   vendor/enigma/       Enigma Quiet UI bundle from the prototype (window.EnigmaDS)
@@ -47,6 +49,9 @@ src-tauri/
   src/steam.rs         HTTP client, disk cache and the news command
   src/store.rs         store commands: catalogue search, names, reviews, player count (store_core.rs is the pure, tested part)
   src/bridge/          the local Steam bridge: VDF/ACF parsers, Steam locator, manifest watcher, steam:// launcher
+  src/settings.rs      settings Rust acts on (Steam folder, polling, cover cache size), kept in one JSON file
+  src/artcache.rs      the piston-art:// protocol: game art served from a disk cache (see Offline use)
+  src/saved_library.rs the last owned-games list Steam answered, kept for when Steam cannot be reached
   capabilities/        which links the window may open (steam://, store, community, help)
 tests/smoke.mjs        browser smoke test with the IPC replaced by recorded Steam payloads
 ```
@@ -85,9 +90,15 @@ What this means on screen:
 - The store home has a search box, a card of links to Steam's own browse pages (special offers, top sellers, new releases, upcoming, wishlist, cart), and the library's games as store tiles. There is no documented source for featured rows or sales, so Piston draws none.
 - Search across all of Steam needs the person's own Web API key. The key is the one saved at sign-in (see [Sign-in](#sign-in)); without it the search covers the library and offers Steam's own search page. The store reads it in Rust, uses it in `GetAppList` requests only, and never sends it to the UI, logs it or puts it in an error.
 - Review authors' Steam IDs, names and avatars are dropped in Rust before anything reaches the UI.
-- Terms: the Web API Terms of Use allow 100,000 calls a day per key and require a key to stay confidential. Reviews are cached for 10 minutes (the documented anonymous cache time), player counts for 5, news for 30, the app list for 24 hours. Art on Steam's CDN is neither granted nor forbidden by any term found, so it is hot-linked, not copied, and the page carries a Valve trademark and non-endorsement line.
+- Terms: the Web API Terms of Use allow 100,000 calls a day per key and require a key to stay confidential. Reviews are cached for 10 minutes (the documented anonymous cache time), player counts for 5, news for 30, the app list for 24 hours. Art on Steam's CDN is neither granted nor forbidden by any term found. It is loaded from Steam's CDN, and since the offline cache (see [Offline use](#offline-use)) a copy of each picture the person has looked at is kept on that person's own device, never redistributed or bundled. The page carries a Valve trademark and non-endorsement line.
 
 Not verified from the build sandbox (it cannot reach `api.steampowered.com`), so check them on a machine that can: the exact `GetAppList` response fields (the Steamworks page lists `appid`, `last_modified` and `price_change_number` but prints no schema) and whether a user key works on `api.steampowered.com` for it (the page shows the publisher host `partner.steam-api.com`); the `GetNumberOfCurrentPlayers` field names; `GetAppReviews` with `input_json` returning the documented fields; whether `store.steampowered.com/wishlist/` and the browse pages behave as expected when opened from the app. The fixtures in `tests/fixtures` are written from the docs, not recorded.
+
+## Settings, collections and offline use
+
+- **Settings** (account menu, or Ctrl+,): the Steam web API key and sign-out; the Steam folder Piston reads when auto-detection is wrong (checked to hold `steamapps`; Piston only reads it); how often Piston looks at Steam's files while a download runs and while idle; which languages What's new may show beyond the Latin alphabet; the saved library and the saved covers. Rust keeps what it acts on in `settings.json` in the app config folder; nothing secret is in it.
+- **Collections** are lists the person makes (sidebar, `+`; a game's `⋯` menu, Add to collection). They hold only app ids, are stored on this device in `localStorage` per account (`piston.collections.v1`), and a game the library no longer has is simply not shown. They are not Steam's own collections and are not synced to Steam.
+- <a id="offline-use"></a>**Offline use**: (1) every successful owned-games load is saved on this device (`owned_<steamid>.json` in the app cache folder: names, app ids, playtime, never the key). If Steam cannot be reached (no connection, Steam down, rate limit) the library shows that copy with a notice that says when it was saved; a private profile or rejected key is never hidden behind it. It is deleted on sign-out, when the key is removed, and from Settings. (2) Game art is loaded through the `piston-art://` protocol: Rust serves a cover from disk when it has it (fresh for a week, then refreshed, and kept if the CDN cannot be reached) and otherwise fetches it from Steam's CDN, for fixed Steam file names of numeric app ids only. The cache has a size limit (200 MB to 2 GB, oldest first) and can be emptied; Settings can save a cover for every game in the library in one go.
 
 ## Sign-in
 
