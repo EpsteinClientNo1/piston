@@ -1,7 +1,7 @@
-//! Read-only access to Steam's public store endpoints.
+//! Read-only access to Steam's documented Web API.
 //!
 //! The webview cannot call these hosts directly (no CORS headers), so the
-//! frontend asks Rust through three narrow commands. Each command builds its
+//! frontend asks Rust through narrow commands (this file and `store.rs`). Each command builds its
 //! own URL, so the frontend can never make this process fetch an arbitrary
 //! address. Responses are cached on disk and served stale if the network is
 //! unavailable. No credentials are involved anywhere.
@@ -15,8 +15,6 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Semaphore;
 
-const APP_DETAILS_TTL: Duration = Duration::from_secs(24 * 3600);
-const FEATURED_TTL: Duration = Duration::from_secs(3600);
 const NEWS_TTL: Duration = Duration::from_secs(1800);
 
 pub struct SteamClient {
@@ -59,13 +57,13 @@ impl SteamClient {
     }
 }
 
-fn cache_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
+pub(crate) fn cache_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
     let dir = app.path().app_cache_dir().ok()?.join("steam");
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir.join(name))
 }
 
-fn read_cache(path: &PathBuf, ttl: Option<Duration>) -> Option<Value> {
+pub(crate) fn read_cache(path: &PathBuf, ttl: Option<Duration>) -> Option<Value> {
     if let Some(ttl) = ttl {
         let age = SystemTime::now().duration_since(std::fs::metadata(path).ok()?.modified().ok()?).ok()?;
         if age > ttl {
@@ -76,7 +74,7 @@ fn read_cache(path: &PathBuf, ttl: Option<Duration>) -> Option<Value> {
 }
 
 /// Fresh cache first, then the network, then a stale cache as a last resort.
-async fn cached(
+pub(crate) async fn cached(
     app: &AppHandle,
     client: &SteamClient,
     file: &str,
@@ -101,25 +99,6 @@ async fn cached(
             .and_then(|p| read_cache(p, None))
             .ok_or(e),
     }
-}
-
-/// Raw `appdetails` payload for one app (the inner `data` object).
-#[tauri::command]
-pub async fn steam_app_details(app: AppHandle, client: State<'_, SteamClient>, appid: u32) -> Result<Value, String> {
-    let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&cc=us&l=en");
-    let key = appid.to_string();
-    let v = cached(&app, &client, &format!("appdetails_{appid}.json"), &url, APP_DETAILS_TTL, |v| {
-        v[&key]["success"] == Value::Bool(true)
-    })
-    .await?;
-    Ok(v[&key]["data"].clone())
-}
-
-/// Raw `featuredcategories`: specials, top sellers, new releases, coming soon.
-#[tauri::command]
-pub async fn steam_featured(app: AppHandle, client: State<'_, SteamClient>) -> Result<Value, String> {
-    let url = "https://store.steampowered.com/api/featuredcategories?cc=us&l=en";
-    cached(&app, &client, "featuredcategories.json", url, FEATURED_TTL, |v| v.get("specials").is_some()).await
 }
 
 /// Recent news items for one app, from Steam's public news endpoint.

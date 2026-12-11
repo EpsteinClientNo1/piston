@@ -326,3 +326,21 @@ button{font:inherit;color:inherit}
   .app.friends-open .scrim-r{display:block;position:fixed;inset:var(--header-h,56px) 0 0 0;z-index:25;background:rgba(0,0,0,.5)}
 }
 .me-img{background-size:cover;background-position:center}
+
+/* store (strict): search, results, reviews */
+.storebar{margin:0 0 14px}
+.storebar .eg-search{width:min(560px,100%)}
+.sres{margin-bottom:8px}
+.srow{border:0;background:none;width:100%;text-align:left;cursor:pointer;color:inherit}
+.srow:hover{background:var(--surface-recessed)}
+.srow:focus-visible{outline:1px solid var(--ink-primary);outline-offset:-2px}
+.srow .art{width:72px;flex:none;border-radius:8px;aspect-ratio:16/9}
+.srow .art .glyph{right:-10%;bottom:-30%}
+.srow .mini{flex:none}
+.revs{display:flex;flex-direction:column;gap:10px}
+.rev{padding:12px 14px;border-radius:12px;background:var(--surface-recessed)}
+.rev-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rev p{margin:6px 0 8px;color:var(--ink-secondary);white-space:pre-line;overflow-wrap:anywhere}
+.empty-note{padding:6px 0}
+.rv-b + .bar{margin-top:12px}
+.promo .deal-row{padding:10px 16px}

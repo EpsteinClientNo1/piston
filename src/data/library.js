@@ -3,9 +3,11 @@
  * There is no Steam sign-in yet, so there is no way to know what the person owns. Until there is, the library is a
  * local list of public Steam apps that starts from a small starter set. Everything is stored on this device only.
  */
+import { STARTER as STARTER_NAMED } from './store/starter.js';
+
 const KEY = 'piston.library.v1';
 
-export const STARTER = [1145360, 1245620, 1693980, 413150, 590380, 550320, 1055540, 294100, 1144200, 892970, 646570, 548430];
+export const STARTER = STARTER_NAMED.map(([id]) => id);
 
 const load = () => {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.games)) return s; } catch { /* first run or corrupt */ }

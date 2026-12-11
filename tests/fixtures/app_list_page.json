@@ -1,0 +1,13 @@
+{"response":{"apps":[
+  {"appid":294100,"name":"RimWorld","last_modified":1780000000,"price_change_number":1},
+  {"appid":413150,"name":"Stardew Valley","last_modified":1780000001,"price_change_number":2},
+  {"appid":548430,"name":"Deep Rock Galactic","last_modified":1780000002,"price_change_number":3},
+  {"appid":646570,"name":"Slay the Spire","last_modified":1780000003,"price_change_number":4},
+  {"appid":892970,"name":"Valheim","last_modified":1780000004,"price_change_number":5},
+  {"appid":1091500,"name":"Cyberpunk 2077","last_modified":1780000005,"price_change_number":6},
+  {"appid":1145350,"name":"Hades II","last_modified":1780000006,"price_change_number":7},
+  {"appid":1145360,"name":"Hades","last_modified":1780000007,"price_change_number":8},
+  {"appid":1245620,"name":"ELDEN RING","last_modified":1780000008,"price_change_number":9},
+  {"appid":1426210,"name":"It Takes Two","last_modified":1780000009,"price_change_number":10},
+  {"appid":1693980,"name":"Dead Space","last_modified":1780000010,"price_change_number":11}
+],"have_more_results":false,"last_appid":1693980}}

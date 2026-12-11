@@ -48,6 +48,9 @@ jobs:
       - name: Lint (JavaScript)
         run: npm run lint
 
+      - name: No undocumented store endpoints
+        run: npm run check:endpoints
+
       - name: Build the web UI
         run: npm run build
 

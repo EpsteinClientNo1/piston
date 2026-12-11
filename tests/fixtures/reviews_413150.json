@@ -1,0 +1,44 @@
+{
+  "reviews": [
+    {
+      "created": 1700000000,
+      "earlyAccess": false,
+      "free": false,
+      "id": "1001",
+      "minutesAtReview": 12000,
+      "text": "A calm, generous game. The first season took me a weekend and then I looked up and it was winter again.",
+      "up": true,
+      "votesFunny": 120,
+      "votesUp": 4200
+    },
+    {
+      "created": 1710000000,
+      "earlyAccess": true,
+      "free": false,
+      "id": "1002",
+      "minutesAtReview": 300,
+      "text": "Slow start. It pays off once the farm stops being a chore and starts being a place you want to be.",
+      "up": true,
+      "votesFunny": 2,
+      "votesUp": 900
+    },
+    {
+      "created": 1720000000,
+      "earlyAccess": false,
+      "free": true,
+      "id": "1003",
+      "minutesAtReview": 90,
+      "text": "Not for me. I wanted more combat and less fishing.",
+      "up": false,
+      "votesFunny": 9,
+      "votesUp": 55
+    }
+  ],
+  "summary": {
+    "label": "Overwhelmingly Positive",
+    "negative": 8000,
+    "positive": 520000,
+    "score": 9,
+    "total": 528000
+  }
+}
