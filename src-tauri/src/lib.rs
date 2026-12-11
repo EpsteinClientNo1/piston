@@ -1,8 +1,10 @@
 mod account;
 mod bridge;
+mod openid;
 mod steam;
 mod store;
 mod store_core;
+mod webapi;
 
 pub fn run() {
     tauri::Builder::default()
@@ -23,6 +25,9 @@ pub fn run() {
             store::store_players,
             account::steam_session,
             account::steam_sign_in,
+            account::steam_cancel_sign_in,
+            account::steam_save_api_key,
+            account::steam_remove_api_key,
             account::steam_sign_out,
             account::steam_owned_games,
             bridge::steam_bridge_status,

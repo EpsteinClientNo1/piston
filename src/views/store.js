@@ -44,7 +44,7 @@ function results() {
   const rows = mine.map(g => hit(g, 'In your library')).concat(theirs.map(g => hit(g, 'Steam')));
   const msg = {
     pending: '',
-    needs_key: 'Searching all of Steam needs your own Steam Web API key, which Piston asks for when you sign in. Until then it searches your library.',
+    needs_key: 'Searching all of Steam needs your own Steam Web API key. Sign in with Steam from the account button and add your key there. Until then it searches your library.',
     unavailable: 'Steam’s game list isn’t reachable right now, so only your library was searched.',
     ready: rows.length ? '' : `No game named “${esc(q)}”.`,
   }[cat.status] || '';

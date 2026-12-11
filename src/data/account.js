@@ -1,36 +1,60 @@
-/* Steam account state: who is signed in and what they own.
+/* Steam account state: who is signed in, whether a Web API key is saved, and what they own.
  *
- * The sign-in itself, and the session it produces, live in Rust (src-tauri/src/account.rs). This side only ever sees
- * the public profile and the owned-games list; it never receives a cookie or a token.
+ * Sign-in is Steam OpenID, finished in Rust (src-tauri/src/openid.rs): Steam's own login page opens in the person's
+ * browser and hands back only their SteamID. Their own Web API key is checked and kept in Rust too (account.rs). This
+ * side only ever sees the public profile, a yes/no for "is a key saved", and the owned-games list. It never receives
+ * the key back, and the key text only lives in the dialog's input until it is sent.
  */
 import { invoke } from '@tauri-apps/api/core';
 import { safeUrl } from '../lib/util.js';
 import { bump } from './version.js';
 
-export const acct = { status: 'unknown', profile: null, owned: null, ownedFailed: false };
+export const acct = { status: 'unknown', profile: null, owned: null, ownedFailed: null };
 
-const clean = p => p && { steamid: String(p.steamid), name: String(p.name || 'Steam user'), avatar: safeUrl(p.avatar), persisted: !!p.persisted };
+const clean = p => p && { steamid: String(p.steamid), name: String(p.name || 'Steam user'), avatar: safeUrl(p.avatar), persisted: !!p.persisted, hasKey: !!p.hasKey };
+
+/* Rust errors arrive as { code, message }; anything else is shown as plain text */
+export const fail = e => (e && typeof e === 'object' && e.message ? { code: String(e.code || 'error'), message: String(e.message) } : { code: 'error', message: String(e || 'Something went wrong') });
 
 export const signedIn = () => acct.status === 'in';
+/* signed in, but still without the key that unlocks the library */
+export const needsKey = () => signedIn() && !(acct.profile && acct.profile.hasKey);
 
-async function adopt(profile) {
-  acct.profile = clean(profile); acct.status = 'in'; acct.owned = null; acct.ownedFailed = false;
+function adopt(profile) {
+  acct.profile = clean(profile); acct.status = 'in'; acct.owned = null; acct.ownedFailed = null;
+  bump();
 }
 
-/* at startup: pick up a session saved by an earlier run, if any */
+/* at startup: pick up an account saved by an earlier run, if any */
 export async function restore() {
-  try { const p = await invoke('steam_session'); if (p) await adopt(p); else acct.status = 'out'; }
+  try { const p = await invoke('steam_session'); if (p) adopt(p); else acct.status = 'out'; }
   catch { acct.status = 'out'; }
 }
 
 export async function signIn() {
   acct.status = 'signing';
-  try { await adopt(await invoke('steam_sign_in')); }
-  catch (e) { acct.status = 'out'; throw e; }
+  try { adopt(await invoke('steam_sign_in')); }
+  catch (e) { acct.status = 'out'; throw fail(e); }
+}
+
+export async function cancelSignIn() {
+  try { await invoke('steam_cancel_sign_in'); } catch { /* the sign-in call reports the outcome */ }
+}
+
+/* Rust checks the key with Steam first and keeps it only if Steam accepts it */
+export async function saveKey(key) {
+  try { const p = await invoke('steam_save_api_key', { key }); adopt(p); }
+  catch (e) { throw fail(e); }
+}
+
+export async function removeKey() {
+  try { adopt(await invoke('steam_remove_api_key')); }
+  catch (e) { throw fail(e); }
 }
 
 export async function signOut() {
-  acct.status = 'out'; acct.profile = null; acct.owned = null; acct.ownedFailed = false;
+  acct.status = 'out'; acct.profile = null; acct.owned = null; acct.ownedFailed = null;
+  bump();
   try { await invoke('steam_sign_out'); } catch { /* the UI is already signed out */ }
 }
 
@@ -40,18 +64,25 @@ const norm = g => ({ id: +g.appid, name: String(g.name || 'App ' + g.appid), min
 
 export function loadOwned() {
   if (acct.owned) return Promise.resolve(acct.owned);
+  /* nothing to ask for until a key is saved, and a failed load waits for the person to retry */
+  if (!signedIn() || needsKey() || acct.ownedFailed) return Promise.resolve(null);
+  const who = acct.profile;
   if (!wait) wait = invoke('steam_owned_games').then(raw => {
+    if (acct.profile !== who) return null; /* signed out or switched while the request was in flight */
     acct.owned = (raw || []).map(norm).sort((a, b) => b.last - a.last || a.name.localeCompare(b.name));
-    acct.ownedFailed = false;
+    acct.ownedFailed = null;
     bump();
     return acct.owned;
   }).catch(e => {
-    acct.ownedFailed = String((e && e.message) || e);
+    if (acct.profile !== who) return null;
+    acct.ownedFailed = fail(e);
     bump();
-    throw e;
+    return null;
   }).finally(() => { wait = null; });
   return wait;
 }
+
+export function retryOwned() { acct.ownedFailed = null; bump(); }
 
 const byId = () => new Map((acct.owned || []).map(g => [g.id, g]));
 let cache = { for: null, map: null };

@@ -326,6 +326,9 @@ button{font:inherit;color:inherit}
   .app.friends-open .scrim-r{display:block;position:fixed;inset:var(--header-h,56px) 0 0 0;z-index:25;background:rgba(0,0,0,.5)}
 }
 .me-img{background-size:cover;background-position:center}
+dialog.key-dlg{border:0;padding:0;background:none;color:inherit;max-width:calc(100vw - 32px)}
+dialog.key-dlg .eg-dialog{width:min(460px,calc(100vw - 32px))}
+.key-err{color:var(--status-danger,#ff6b6b)}
 
 /* store (strict): search, results, reviews */
 .storebar{margin:0 0 14px}

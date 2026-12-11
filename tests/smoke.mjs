@@ -69,15 +69,29 @@ await ctx.addInitScript(({ catalogue, reviews, news, players, bridgeState }) => 
       if (cmd === 'plugin:event|unlisten') return null;
       if (cmd === 'steam_bridge_status') { if (window.__bridgeFails) throw 'the bridge is not answering'; return window.__bridge; }
       if (cmd === 'steam_bridge_open') return { steamInstalled: window.__bridge.installed, steamRunning: window.__bridge.running };
-      /* test-only account data; the real values come from Steam through Rust */
+      /* test-only account data; the real values come from Steam through Rust. Errors have the shape Rust sends. */
+      const KEY = 'ABCDEF0123456789ABCDEF0123456789';
+      const profile = hasKey => ({ steamid: '76561198000000000', name: hasKey ? 'Test Player' : 'Steam user', avatar: hasKey ? 'https://avatars.steamstatic.com/test_full.jpg' : '', persisted: true, hasKey });
+      const st = window.__acct || (window.__acct = { hasKey: false, scenario: 'ok' });
       if (cmd === 'steam_session') return null;
-      if (cmd === 'steam_sign_in') return { steamid: '76561198000000000', name: 'Test Player', avatar: 'https://avatars.steamstatic.com/test_full.jpg', persisted: true };
-      if (cmd === 'steam_owned_games') return [
-        { appid: 413150, name: 'Stardew Valley', playtime_forever: 5400, rtime_last_played: 1796000000 },
-        { appid: 1145360, name: 'Hades', playtime_forever: 90, rtime_last_played: 1790000000 },
-        { appid: 1245620, name: 'ELDEN RING', playtime_forever: 0, rtime_last_played: 0 },
-      ];
-      if (cmd === 'steam_sign_out') return null;
+      if (cmd === 'steam_sign_in') return profile(st.hasKey);
+      if (cmd === 'steam_cancel_sign_in') return null;
+      if (cmd === 'steam_save_api_key') {
+        if (!/^[0-9a-f]{32}$/i.test(String(a.key).trim())) throw { code: 'bad_key_format', message: 'That doesn’t look like a Steam Web API key. It is 32 letters and digits (0–9, A–F).' };
+        if (String(a.key).trim().toUpperCase() !== KEY) throw { code: 'bad_key', message: 'Steam rejected your Web API key.' };
+        st.hasKey = true; return profile(true);
+      }
+      if (cmd === 'steam_remove_api_key') { st.hasKey = false; return profile(false); }
+      if (cmd === 'steam_owned_games') {
+        if (!st.hasKey) throw { code: 'no_key', message: 'Add your Steam Web API key to load your games.' };
+        if (st.scenario === 'private') throw { code: 'private', message: 'Steam didn’t share your game list. Set “Game details” to Public in your Steam privacy settings.' };
+        return [
+          { appid: 413150, name: 'Stardew Valley', playtime_forever: 5400, rtime_last_played: 1796000000 },
+          { appid: 1145360, name: 'Hades', playtime_forever: 90, rtime_last_played: 1790000000 },
+          { appid: 1245620, name: 'ELDEN RING', playtime_forever: 0, rtime_last_played: 0 },
+        ];
+      }
+      if (cmd === 'steam_sign_out') { st.hasKey = false; return null; }
       throw 'unknown command ' + cmd;
     },
   };
@@ -191,18 +205,57 @@ await page.locator('.app').evaluate(e => e.classList.remove('side-open', 'friend
 await page.locator('[data-act=nav][data-arg=library]').first().click(); await settle();
 await page.locator('[data-act=account]').click(); await settle();
 check('signed-out account menu offers Steam sign-in', /Sign in with Steam/.test(await page.locator('.pop').innerText()));
-await page.locator('.pop', { hasText: 'Sign in with Steam' }).getByText('Sign in with Steam').click(); await page.waitForTimeout(1500);
+await page.locator('.pop', { hasText: 'Sign in with Steam' }).getByText('Sign in with Steam').click(); await page.waitForTimeout(800);
+/* OpenID gives the SteamID only: the library asks for the person's own key before it shows anything */
+check('key dialog opens after sign-in', await page.locator('dialog.key-dlg[open]').count() === 1);
+check('nothing but the key field is asked for', await page.locator('dialog.key-dlg input').count() === 1 && await page.locator('dialog.key-dlg input').getAttribute('type') === 'password');
+check('dialog links to Steam’s own key page', (await page.locator('dialog.key-dlg [data-arg="https://steamcommunity.com/dev/apikey"]').count()) === 1);
+await page.screenshot({ path: `${out}/11a-key-dialog.png` });
+await page.locator('dialog.key-dlg input').fill('not a key'); await page.getByRole('button', { name: 'Save key' }).click(); await settle();
+check('a malformed key is refused with a plain message', /32 letters and digits/.test(await page.locator('dialog.key-dlg').innerText()));
+await page.locator('dialog.key-dlg input').fill('00000000000000000000000000000000'); await page.getByRole('button', { name: 'Save key' }).click(); await settle();
+check('a key Steam rejects is refused and the dialog stays', /Steam rejected/.test(await page.locator('dialog.key-dlg').innerText()));
+await page.screenshot({ path: `${out}/11b-key-rejected.png` });
+await page.getByRole('button', { name: 'Cancel' }).click(); await settle();
+check('cancel closes the dialog', await page.locator('dialog.key-dlg').count() === 0);
+check('library says a key is the next step', /add your Steam Web API key/i.test(await page.locator('.stage').innerText()) && await page.locator('.grid .tile').count() === 0);
+await page.screenshot({ path: `${out}/11c-needs-key.png` });
+await page.locator('.stage').getByRole('button', { name: 'Add your key' }).click(); await settle();
+const typed = 'abcdef0123456789abcdef0123456789';
+await page.locator('dialog.key-dlg input').fill(typed); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+check('dialog closes once Steam accepts the key', await page.locator('dialog.key-dlg').count() === 0);
 check('library switches to the owned games', (await page.locator('.grid .tile').count()) === 3);
 check('hero is the most recently played game', /Stardew/.test(await page.locator('.hero h1').innerText()));
 check('real playtime shows when signed in', /90 h|90\.0 h/.test(await page.locator('.hero').innerText()) && /1\.5 h played/.test(await page.locator('.grid').innerText()));
 check('starter-library caption is gone', !/starter library/i.test(await page.locator('.stage').innerText()));
 check('header shows the profile avatar', await page.locator('.me-img').count() === 1);
+check('the key text is nowhere on the page', !(await page.content()).toLowerCase().includes(typed));
 check('no credentials reach the page', !/steamLoginSecure|access_token/.test(await page.content()));
+check('no cookie or token command is ever invoked', !(await page.evaluate(() => window.__calls.map(c => c[0]).join(' '))).match(/cookie|token/i));
 await page.screenshot({ path: `${out}/11-signed-in.png` });
+
+/* private game details: a clear message instead of an empty library */
+await page.evaluate(() => { window.__acct.scenario = 'private'; });
+await page.locator('[data-act=account]').click(); await settle();
+check('signed-in menu offers key replace and remove', /Replace your key/.test(await page.locator('.pop').innerText()) && /Remove your key/.test(await page.locator('.pop').innerText()));
+await page.locator('.pop').getByText('Replace your key').click(); await settle();
+await page.locator('dialog.key-dlg input').fill(typed); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+check('private game details show a clear message', /Steam didn’t share your games/.test(await page.locator('.stage').innerText()) && /Game details/.test(await page.locator('.stage').innerText()));
+check('the message links to Steam’s privacy settings', await page.locator('.stage [data-arg="https://steamcommunity.com/my/edit/settings"]').count() === 1);
+check('the failed load does not retry in a loop', await page.evaluate(() => new Promise(res => { const n = () => window.__calls.filter(c => c[0] === 'steam_owned_games').length; const a = n(); setTimeout(() => res(n() === a), 1200); })));
+await page.screenshot({ path: `${out}/11d-private.png` });
+await page.evaluate(() => { window.__acct.scenario = 'ok'; });
+await page.locator('.stage').getByRole('button', { name: 'Try again' }).click(); await page.waitForTimeout(1200);
+check('Try again loads the library once the setting is fixed', (await page.locator('.grid .tile').count()) === 3);
+
 await page.locator('[data-act=account]').click(); await settle();
 check('signed-in menu shows the name and sign out', /Test Player/.test(await page.locator('.pop').innerText()) && /Sign out/.test(await page.locator('.pop').innerText()));
+await page.locator('.pop').getByText('Remove your key').click(); await settle();
+check('removing the key returns to the key prompt', /add your Steam Web API key/i.test(await page.locator('.stage').innerText()));
+await page.locator('[data-act=account]').click(); await settle();
 await page.locator('.pop').getByText('Sign out').click(); await settle();
 check('sign out returns the starter library', (await page.locator('.grid .tile').count()) === 12);
+check('sign out asked Rust to forget the account', await page.evaluate(() => window.__calls.some(c => c[0] === 'steam_sign_out')));
 
 /* ---------- local Steam bridge ---------- */
 const calls = n => page.evaluate(n => window.__calls.filter(c => c[0] === n).map(c => c[1]), n);

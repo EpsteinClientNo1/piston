@@ -3,7 +3,7 @@ import { esc, dateLabel, inTauri } from '../lib/util.js';
 import { ic, btn, ibtn, row, art, mini, stat } from '../ui/kit.js';
 import { favs } from '../data/library.js';
 import { ids, recentIds, isOwned } from '../data/source.js';
-import { acct, loadOwned, hours } from '../data/account.js';
+import { acct, loadOwned, hours, needsKey } from '../data/account.js';
 import { loadApps, loadApp, loadNews } from '../data/steam.js';
 import { gm } from '../data/model.js';
 import { gamePage } from './library-game.js';
@@ -32,6 +32,17 @@ export function tile(g) {
     <span class="meta">${meta(g)}</span></button>`;
 }
 
+/* what to show instead of the library while it can't be shown: no key yet, a failed load, or the wait */
+function ownedNotice() {
+  const acts = (...b) => `<div class="actions" style="justify-content:center;margin-top:14px">${b.join('')}</div>`;
+  if (needsKey()) return notice(['One more step: add your Steam Web API key', 'Steam’s sign-in only tells Piston who you are. Your own free Web API key lets Piston read your games and playtime, and it stays on this device.' + acts(btn('Add your key', { variant: 'primary', act: 'keydlg' }), btn('Get a key on Steam', { variant: 'raised', act: 'open', arg: 'https://steamcommunity.com/dev/apikey' }))]);
+  const f = acct.ownedFailed;
+  if (!f) return notice(['Loading your library…', 'Fetching your games from Steam.']);
+  if (f.code === 'private') return notice(['Steam didn’t share your games', esc(f.message) + acts(btn('Open Steam privacy settings', { variant: 'primary', act: 'open', arg: 'https://steamcommunity.com/my/edit/settings' }), btn('Try again', { variant: 'raised', act: 'retryowned' }))]);
+  if (f.code === 'bad_key') return notice(['Steam rejected your key', esc(f.message) + acts(btn('Replace your key', { variant: 'primary', act: 'keydlg' }))]);
+  return notice(['Couldn’t load your games', esc(f.message) + acts(btn('Try again', { variant: 'raised', act: 'retryowned' }))]);
+}
+
 const notice = text => `<div class="card empty-card"><div class="t3">${text[0]}</div><div class="cap">${text[1]}</div></div>`;
 
 export const library = {
@@ -52,7 +63,7 @@ export const library = {
   },
   stage() {
     if (S.game) return gamePage(gm(S.game));
-    if (isOwned() && !acct.owned) return `<div class="page">${acct.ownedFailed ? notice(['Couldn’t load your games', esc(acct.ownedFailed) + '<div class="actions" style="justify-content:center;margin-top:14px">' + btn('Try again', { variant: 'raised', act: 'retryowned' }) + '</div>']) : notice(['Loading your library…', 'Fetching your games from Steam.'])}</div>`;
+    if (isOwned() && !acct.owned) return `<div class="page">${ownedNotice()}</div>`;
     const l = libList(), rec = recentIds().map(gm);
     const g = rec[0] || (ids().length ? gm(ids()[0]) : null);
     /* Playtime and last played come from the person's own Steam account; a starter-library game has no documented stats */

@@ -14,6 +14,7 @@ use tauri::{AppHandle, State};
 use tokio::sync::Mutex;
 
 use crate::{
+    account::Account,
     steam::{cache_file, cached, SteamClient},
     store_core::{
         app_list_url, parse_app_list_page, parse_players, parse_reviews, players_url, reviews_url, AppEntry, AppIndex,
@@ -28,14 +29,6 @@ const APP_LIST_FILE: &str = "store_app_list.json";
 const MAX_QUERY: usize = 80;
 const MAX_RESULTS: usize = 40;
 const MAX_NAME_LOOKUPS: usize = 200;
-
-/// The user's own Web API key. Milestone 1 (sign-in with the user's own key) replaces this with the OS credential
-/// store entry; until then it reads `PISTON_WEB_API_KEY`, which is only meant for development. The key is read here
-/// and used in `GetAppList` requests only. It is never returned to the UI, logged, or put in an error (errors from
-/// `SteamClient` are built without the request URL).
-fn web_api_key() -> Option<String> {
-    std::env::var("PISTON_WEB_API_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty())
-}
 
 #[derive(Default)]
 pub struct Catalogue {
@@ -76,7 +69,7 @@ async fn download_list(app: &AppHandle, client: &SteamClient, key: &str) -> Resu
     let mut apps: Vec<AppEntry> = Vec::new();
     let mut last = 0u32;
     for _ in 0..APP_LIST_MAX_PAGES {
-        let page = parse_app_list_page(&client.get_json(&app_list_url(key, last), None).await?, APP_LIST_PAGE)?;
+        let page = parse_app_list_page(&client.get_json(&app_list_url(key, last)).await?, APP_LIST_PAGE)?;
         apps.extend(page.apps);
         match page.next {
             Some(n) if n > last => last = n,
@@ -97,7 +90,7 @@ async fn download_list(app: &AppHandle, client: &SteamClient, key: &str) -> Resu
 /// What the UI is told about the catalogue.
 /// `ready`: searched the catalogue. `needs_key`: no key and no saved copy. `unavailable`: Steam did not answer and
 /// there is no saved copy.
-async fn catalogue(app: &AppHandle, client: &SteamClient, cat: &Catalogue) -> Result<Arc<AppIndex>, &'static str> {
+async fn catalogue(app: &AppHandle, client: &SteamClient, cat: &Catalogue, acct: &Account) -> Result<Arc<AppIndex>, &'static str> {
     if let Some(ix) = cat.current() {
         return Ok(ix);
     }
@@ -108,7 +101,8 @@ async fn catalogue(app: &AppHandle, client: &SteamClient, cat: &Catalogue) -> Re
     if let Some(ix) = read_list_file(app, Some(APP_LIST_TTL)) {
         return Ok(cat.set(ix));
     }
-    let Some(key) = web_api_key() else {
+    /* the person's own key, from the account (memory, or the OS credential store after a restart); never sent to the UI */
+    let Some(key) = acct.api_key() else {
         // no key: a stale copy from an earlier run still answers
         return read_list_file(app, None).map(|ix| cat.set(ix)).ok_or("needs_key");
     };
@@ -125,11 +119,12 @@ pub async fn store_search(
     app: AppHandle,
     client: State<'_, SteamClient>,
     cat: State<'_, Catalogue>,
+    acct: State<'_, Account>,
     query: String,
     limit: usize,
 ) -> Result<Value, String> {
     let q: String = query.chars().take(MAX_QUERY).collect();
-    match catalogue(&app, &client, &cat).await {
+    match catalogue(&app, &client, &cat, &acct).await {
         Ok(ix) => {
             let hits: Vec<Value> =
                 ix.search(&q, limit.clamp(1, MAX_RESULTS)).into_iter().map(|a| json!({ "appid": a.appid, "name": a.name })).collect();
