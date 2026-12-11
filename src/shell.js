@@ -6,10 +6,11 @@ import { ic, ibtn, tabs, profileAvatar } from './ui/kit.js';
 import { acct, restore, signIn, signOut, signedIn } from './data/account.js';
 import { add, toggleFav, touch, remove } from './data/library.js';
 import { retry } from './data/steam.js';
-import { dl, pct } from './data/downloads.js';
+import { active, pct } from './data/downloads.js';
+import { startBridge, onBridge, steam as steamOpen, installedApp, hasSteam } from './data/bridge.js';
 import { library } from './views/library.js';
 import { store } from './views/store.js';
-import { downloads } from './views/downloads.js';
+import { downloads, patchLive } from './views/downloads.js';
 import { gm } from './data/model.js';
 import { version } from './data/version.js';
 import { friendsSide } from './views/friends.js';
@@ -53,13 +54,13 @@ function navigate(patch) {
 }
 
 function syncDl() {
-  const a = dl.active, pill = $('#dlpill');
+  const a = active(), pill = $('#dlpill');
   pill.hidden = !a;
   $('.sep').hidden = !a;
   if (a) {
     $('.js-pct', pill).textContent = pct(a);
     $('.js-bar', pill).style.width = pct(a) + '%';
-    $('.dl-name', pill).textContent = gm(a.app).title;
+    $('.dl-name', pill).textContent = a.name;
   }
 }
 
@@ -89,6 +90,19 @@ async function openExternal(url) {
   }
 }
 
+/* Launching, installing and uninstalling are Steam's job: Piston opens the steam:// link and Steam does the rest. */
+async function handoff(action, id) {
+  const title = id != null ? gm(id).title : '';
+  try {
+    const r = await steamOpen(action, id);
+    const starting = !r.steamRunning ? ' Steam is starting first.' : '';
+    if (action === 'play') toast(r.steamRunning ? 'Handing ' + title + ' to Steam' : 'Starting Steam', r.steamRunning ? 'Steam launches the game' : 'Steam opens, then launches ' + title);
+    else if (action === 'install') toast('Install handed to Steam', 'Steam shows its install dialog for ' + title + '.' + starting);
+    else if (action === 'uninstall') toast('Steam will ask you to confirm', 'Nothing is removed until you confirm in Steam.' + starting);
+    else if (action === 'main') toast('Starting Steam', 'It will appear in a moment.');
+  } catch (e) { toast('Couldn’t reach Steam', String((e && e.message) || e).slice(0, 160)); }
+}
+
 /* ------------------------------------------------------------ actions */
 const mslide = i => { const m = $('#mscroll'); if (!m) return; const k = Math.max(0, Math.min(m.children.length - 1, +i)); m.scrollTo({ left: k * m.clientWidth, behavior: 'smooth' }); };
 
@@ -101,7 +115,12 @@ const ACT = {
   gtab: t => { S.gtab = t; render(); },
   back: () => { if (back()) render(); },
   fwd: () => { if (forward()) render(); },
-  play: id => { touch(id); openExternal(`steam://rungameid/${+id}`); toast('Handing ' + esc(gm(id).title) + ' to Steam', 'Steam launches the game'); },
+  play: id => { touch(id); handoff('play', +id); },
+  install: id => handoff('install', +id),
+  uninstall: id => handoff('uninstall', +id),
+  details: id => handoff('details', +id),
+  steam: what => handoff(what),
+  steammain: () => handoff('main'),
   fav: id => { const on = toggleFav(id); render({ keepScroll: true }); toast(on ? 'Added to favourites' : 'Removed from favourites', gm(id).title); },
   libadd: id => { add(id); render({ keepScroll: true }); toast('Added to library', gm(id).title); },
   retry: () => { retry(); render(); },
@@ -123,10 +142,10 @@ const ACT = {
       sections: [
         { items: [
           { label: 'Open store page', icon: 'square-plus', onSelect: () => ACT.sapp(id) },
-          { label: 'Show in Steam library', icon: 'folder-open', onSelect: () => openExternal(`steam://nav/games/details/${+id}`) },
+          { label: 'Show in Steam library', icon: 'folder-open', onSelect: () => handoff('details', +id) },
           { label: 'Community hub', icon: 'circle-help', onSelect: () => openExternal(`https://steamcommunity.com/app/${+id}`) },
         ] },
-        { items: [{ label: 'Remove from library', icon: 'trash-2', danger: true, onSelect: () => { remove(id); if (S.game === +id) { S.game = null; } render({ keepScroll: true }); toast('Removed from library', g.title); } }] },
+        { items: [...(hasSteam() && (installedApp(id) || {}).fullyInstalled ? [{ label: 'Uninstall with Steam…', icon: 'trash-2', onSelect: () => handoff('uninstall', +id) }] : []), { label: 'Remove from library', icon: 'trash-2', danger: true, onSelect: () => { remove(id); if (S.game === +id) { S.game = null; } render({ keepScroll: true }); toast('Removed from library', g.title); } }] },
       ],
       onSelect: closePop, onClose: closePop,
     }), el);
@@ -226,6 +245,9 @@ export function boot() {
     if (S.view !== 'library' || S.game) Object.assign(S, { view: 'library', game: null });
     render();
   });
+  /* what Steam has on disk: a change in state redraws (debounced); a change in progress only moves the bars */
+  onBridge(kind => { if (kind === 'shape') schedule(); else { syncDl(); patchLive($('#stage')); } });
+  startBridge();
   render();
   /* pick up a session saved by an earlier run */
   if (inTauri()) restore().then(() => { renderAccount(); render(); });

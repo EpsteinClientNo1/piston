@@ -1,0 +1,15 @@
+"AppState"
+{
+	"appid"		"440"
+	"name"		"Team Fortress 2"
+	"StateFlags"		"6"
+	"installdir"		"Team Fortress 2"
+	"LastUpdated"		"1732000000"
+	"SizeOnDisk"		"26000000000"
+	"buildid"		"200"
+	"TargetBuildID"		"201"
+	"BytesToDownload"		"150000000"
+	"BytesDownloaded"		"0"
+	"AutoUpdateBehavior"		"1"
+	"ScheduledAutoUpdate"		"1734000000"
+}

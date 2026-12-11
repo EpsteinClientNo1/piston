@@ -25,14 +25,16 @@ src/
   data/
     steam.js           Rust IPC wrappers, normalisers and in-memory caches
     library.js         local library list, favourites, recents (localStorage)
-    downloads.js       download queue model (empty until a Steam bridge exists)
+    bridge.js          what the local Steam client has on disk (installed apps, states, progress) and steam:// hand-offs
+    downloads.js       the download queue, derived from the bridge
     model.js           the small "game" shape the views draw
   views/               library, library game page, store, store game page, downloads
-  ui/                  HTML builders (kit.js), icons, news post
+  ui/                  HTML builders (kit.js), install badges and buttons (install.js), icons, news post
   styles/              tokens.css (design tokens), app.css
   vendor/enigma/       Enigma Quiet UI bundle from the prototype (window.EnigmaDS)
 src-tauri/
   src/steam.rs         the only network code: three read-only commands, cached on disk
+  src/bridge/          the local Steam bridge: VDF/ACF parsers, Steam locator, manifest watcher, steam:// launcher
   capabilities/        which links the window may open (steam://, store, community, help)
 tests/smoke.mjs        browser smoke test with the IPC replaced by recorded Steam payloads
 ```
@@ -43,7 +45,9 @@ tests/smoke.mjs        browser smoke test with the IPC replaced by recorded Stea
 - Without a sign-in the library is a local list that starts from twelve public games, and no playtime, achievements earned, cloud saves or install state is shown, because none of it is known.
 - With a Steam web sign-in (account button, top right) the library is the person's real owned games, with Steam's own playtime and last-played times. See [Sign-in](#sign-in).
 - Play, install and community links hand off to Steam (`steam://rungameid/<id>`) or the web. Piston has no accounts, purchases, wallet or downloads of its own.
-- Downloads is built to the prototype layout and shows an empty state. `data/downloads.js` is where Steam's local download state (`steamapps/appmanifest_*.acf`) would plug in.
+- The Steam bridge (`src-tauri/src/bridge`) is read only. It finds Steam (Windows registry and default folders, macOS and Linux default folders including Flatpak and Snap), reads `libraryfolders.vdf` and every `appmanifest_*.acf`, and polls those files for changes (every second while something downloads, every three seconds otherwise). That feeds the installed marks on tiles, the Installed set, the details on game pages and the Downloads page. It also looks at the process list to see whether Steam is running.
+- It never writes, patches or injects into anything of Steam's or a game's, and uses no private protocol. Installing and uninstalling open `steam://install/<id>` and `steam://uninstall/<id>`, so Steam shows its own dialogs. Pause, resume and reorder stay in Steam.
+- Steam does not document the manifest format. The `StateFlags` bit meanings follow the community-documented `EAppState` values and are covered by fixtures in `src-tauri/src/bridge/fixtures`, not by a contract with Valve.
 - The prototype's friends chat and "What's new" feed used invented people and posts, so they are not ported. The per-game "What's new" tab uses Steam's real news feed.
 - The "Asset specs" button on a store page toggles the Steamworks size labels from the prototype.
 
