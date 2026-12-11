@@ -60,11 +60,26 @@ jobs:
       - name: Browser smoke test
         run: npm run test:smoke -- "${{ runner.temp }}/piston-shots"
 
+      # Budgets are generous and timings are medians, but a shared runner can still have a bad minute: a failed run is
+      # tried once more. A real regression fails both. Numbers are in the log and the job summary either way.
+      - name: Performance budgets
+        shell: bash
+        run: npm run perf:run -- --out "${{ runner.temp }}/piston-perf" || npm run perf:run -- --out "${{ runner.temp }}/piston-perf"
+
       - name: Lint (Rust, clippy)
         run: npm run lint:rust
 
       - name: Rust tests
         run: npm run test:rust
+
+      - name: Keep performance numbers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-${{ matrix.os }}
+          path: ${{ runner.temp }}/piston-perf
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Keep smoke test screenshots when something failed
         if: failure()

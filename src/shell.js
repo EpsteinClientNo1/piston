@@ -10,7 +10,7 @@ import { onArtChange, resetArt } from './data/art.js';
 import { retryAch, clearAch } from './data/achievements.js';
 import { active, pct } from './data/downloads.js';
 import { startBridge, onBridge, steam as steamOpen, installedApp, hasSteam } from './data/bridge.js';
-import { library, SORTS, sortKey } from './views/library.js';
+import { library, showMore, SORTS, sortKey } from './views/library.js';
 import { ACH_SORTS } from './views/library-game.js';
 import { store, storeSearchInput } from './views/store.js';
 import { downloads, patchLive } from './views/downloads.js';
@@ -22,7 +22,8 @@ import { syncFriends, onFriends, retryFriends } from './data/friends.js';
 
 const E = window.EnigmaDS;
 const VIEWS = { library, news, store, downloads };
-const NAV = [['library', 'Library'], ['news', 'News'], ['store', 'Store'], ['downloads', 'Downloads']];
+/* Downloads is not a tab: its page is reached only through the progress ring in the header, which exists while Steam is downloading */
+const NAV = [['library', 'Library'], ['news', 'News'], ['store', 'Store']];
 
 /* ------------------------------------------------------------ rendering */
 let token = 0, scheduled = 0;
@@ -63,15 +64,23 @@ function navigate(patch) {
   push(patch); render(); $('#stage').scrollTop = 0; closePop();
 }
 
+/* The header's download ring: absent with nothing downloading; otherwise a ring and the percentage, nothing else.
+ * It lives in the top bar, which render() never rebuilds, and only touches the DOM when a value changed. */
+let dlShown = null;
 function syncDl() {
-  const a = active(), pill = $('#dlpill');
-  pill.hidden = !a;
-  $('.sep').hidden = !a;
-  if (a) {
-    $('.js-pct', pill).textContent = pct(a);
-    $('.js-bar', pill).style.width = pct(a) + '%';
-    $('.dl-name', pill).textContent = a.name;
+  const a = active(), b = $('#dlring');
+  if (!a) { if (dlShown !== null) { dlShown = null; b.hidden = true; } return; }
+  const p = pct(a);
+  if (dlShown !== p) {
+    dlShown = p;
+    b.hidden = false;
+    b.style.setProperty('--p', p);
+    $('.js-pct', b).textContent = p;
+    b.classList.toggle('w3', p >= 100);
+    b.setAttribute('aria-label', `Downloads, ${p}%`);
   }
+  const on = S.view === 'downloads';
+  if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
 
 /* ------------------------------------------------------------ toasts and popovers */
@@ -201,7 +210,7 @@ const ACT = {
     catch (e) { toast('Couldn’t remove the key', fail(e).message); }
   },
   signout: async () => { await signOut(); clearAch(); renderAccount(); S.game = null; S.shown = 60; render(); toast('Signed out', 'Your Steam ID and key are removed from this device. Back to the starter library.'); },
-  showmore: () => { S.shown = (S.shown || 60) + 60; render({ keepScroll: true }); },
+  showmore: () => { if (!showMore()) { S.shown = (S.shown || 60) + 60; render({ keepScroll: true }); } },
   retryowned: () => { retryOwned(); render(); },
   retryach: id => { retryAch(id); render(); },
   /* library filter and sort; the sort is remembered, the filter is not */
@@ -283,9 +292,8 @@ export function boot() {
         <div class="eg-search"><div class="eg-search__pill">${ic('Search01Icon')}<input id="q" class="eg-search__input" type="search" placeholder="Search your library" aria-label="Search your library"></div></div></div></div>
     <nav class="tb-c" id="nav" aria-label="Main"></nav>
     <div class="tb-r">
-      <button class="eg-btn eg-btn--raised dl-pill" type="button" id="dlpill" data-act="nav" data-arg="downloads" hidden><span class="eg-label dl-name"></span><span class="pct"><span class="cap"><span class="js-pct">0</span>%</span><span class="bar"><i class="js-bar" style="width:0%"></i></span></span></button>
-      <span class="sep" hidden></span>
       <span class="notif">${ibtn('Notification01Icon', 'Notifications', 'notes')}</span>
+      <button class="dl-ring" type="button" id="dlring" data-act="nav" data-arg="downloads" aria-label="Downloads" title="Downloads" aria-pressed="false" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><circle class="trk" cx="16" cy="16" r="14" pathLength="100"/><circle class="val" cx="16" cy="16" r="14" pathLength="100"/></svg><span class="num"><span class="js-pct">0</span><i>%</i></span></button>
       ${ibtn('UserGroupIcon', 'Friends', 'friends')}
       <button class="me-btn" type="button" data-act="account" aria-label="Account" title="Account">${profileAvatar(null)}</button>
     </div>`;

@@ -1,0 +1,137 @@
+{
+  "_about": "Budgets for scripts/perf.mjs. Time budgets (unit ms) are multiplied by slack for the platform; sizes and counts are exact. Raise a budget in the pull request that needs it and say why.",
+  "slack": {
+    "linux": 1,
+    "darwin": 1.5,
+    "win32": 2
+  },
+  "metrics": {
+    "bundle.jsKB": {
+      "unit": "KB",
+      "max": 300,
+      "note": "JavaScript as shipped"
+    },
+    "bundle.jsGzipKB": {
+      "unit": "KB",
+      "max": 100,
+      "note": "JavaScript, gzipped"
+    },
+    "bundle.cssKB": {
+      "unit": "KB",
+      "max": 150
+    },
+    "bundle.cssGzipKB": {
+      "unit": "KB",
+      "max": 28
+    },
+    "bundle.fontsKB": {
+      "unit": "KB",
+      "max": 720,
+      "note": "Inter, latin and latin-ext, woff and woff2"
+    },
+    "bundle.totalKB": {
+      "unit": "KB",
+      "max": 1250,
+      "note": "everything in dist/"
+    },
+    "bundle.files": {
+      "max": 55
+    },
+    "startup.starter.libraryMs": {
+      "unit": "ms",
+      "max": 1500,
+      "note": "first run: starter library on screen"
+    },
+    "startup.starter.fcpMs": {
+      "unit": "ms",
+      "max": 1500
+    },
+    "startup.starter.dclMs": {
+      "unit": "ms",
+      "max": 1500
+    },
+    "startup.starter.blockingMs": {
+      "unit": "ms",
+      "max": 300,
+      "note": "long-task time over 50 ms each"
+    },
+    "startup.signedIn.libraryMs": {
+      "unit": "ms",
+      "max": 2000,
+      "note": "2,000-game account on screen"
+    },
+    "startup.signedIn.fcpMs": {
+      "unit": "ms",
+      "max": 1500
+    },
+    "startup.signedIn.blockingMs": {
+      "unit": "ms",
+      "max": 500
+    },
+    "library.firstPageTiles": {
+      "max": 60,
+      "min": 60,
+      "note": "one page of tiles at a time"
+    },
+    "library.sortMs": {
+      "unit": "ms",
+      "max": 600,
+      "note": "change sort order, 2,000 games"
+    },
+    "library.filterMs": {
+      "unit": "ms",
+      "max": 600
+    },
+    "library.searchMs": {
+      "unit": "ms",
+      "max": 600
+    },
+    "library.showMoreMaxMs": {
+      "unit": "ms",
+      "max": 3000,
+      "note": "slowest Show more click"
+    },
+    "library.showMoreTotalMs": {
+      "unit": "ms",
+      "max": 12000,
+      "note": "all Show more clicks until 2,000 tiles"
+    },
+    "library.showMoreKeepsTiles": {
+      "max": 1,
+      "min": 1,
+      "note": "Show more adds tiles instead of redrawing the grid"
+    },
+    "library.allTiles": {
+      "max": 2000,
+      "min": 2000
+    },
+    "library.duplicateTiles": {
+      "max": 0
+    },
+    "library.domNodes": {
+      "max": 36000,
+      "note": "whole page with 2,000 tiles"
+    },
+    "library.heapMB": {
+      "unit": "MB",
+      "max": 80
+    },
+    "scroll.p95FrameMs": {
+      "unit": "ms",
+      "max": 120,
+      "note": "scrolling the full grid"
+    },
+    "scroll.worstFrameMs": {
+      "unit": "ms",
+      "max": 1500
+    },
+    "scroll.slowFrames": {
+      "max": 40,
+      "note": "frames over 50 ms out of 150"
+    },
+    "scroll.blockingMs": {
+      "unit": "ms",
+      "max": 5000
+    }
+  }
+}
