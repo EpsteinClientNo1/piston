@@ -1,5 +1,5 @@
 {"response":{"game_count":3,"games":[
- {"appid":413150,"name":"Stardew Valley","playtime_forever":5400,"img_icon_url":"abc","rtime_last_played":1796000000},
+ {"appid":413150,"name":"Stardew Valley","playtime_forever":5400,"img_icon_url":"abc","rtime_last_played":1796000000,"playtime_2weeks":120,"playtime_windows_forever":5000,"playtime_mac_forever":0,"playtime_linux_forever":0,"playtime_deck_forever":400},
  {"appid":1145360,"name":"Hades","playtime_forever":90,"img_icon_url":"def","rtime_last_played":1790000000},
  {"appid":1245620,"name":"ELDEN RING","playtime_forever":0,"img_icon_url":"ghi"}
 ]}}

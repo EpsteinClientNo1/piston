@@ -1,9 +1,10 @@
 import { S } from '../state.js';
 import { esc, dateLabel, inTauri } from '../lib/util.js';
-import { ic, btn, ibtn, row, art, mini, stat } from '../ui/kit.js';
+import { ic, btn, ibtn, row, art, mini, stat, tabs } from '../ui/kit.js';
 import { favs } from '../data/library.js';
 import { ids, recentIds, isOwned } from '../data/source.js';
-import { acct, loadOwned, hours, needsKey } from '../data/account.js';
+import { acct, loadOwned, hours, needsKey, ownedEntry } from '../data/account.js';
+import { loadAch } from '../data/achievements.js';
 import { loadApps, loadApp, loadNews } from '../data/steam.js';
 import { gm } from '../data/model.js';
 import { gamePage } from './library-game.js';
@@ -11,6 +12,17 @@ import { tileBadge, tileFab, mainButton } from '../ui/install.js';
 import { hasSteam, installedGames } from '../data/bridge.js';
 
 const SETNAMES = { all: 'All games', fav: 'Favourites', installed: 'Installed' };
+/* Sort orders. Playtime ones need the person's Steam account; without it the library is a local list. */
+export const SORTS = {
+  default: ['Recently played', 'Library order'],
+  name: ['Name A–Z', 'Name A–Z'],
+  most: ['Most played', null],
+  least: ['Least played', null],
+};
+/* a saved playtime sort means nothing for the starter library, which has no playtime */
+export const sortKey = () => { const k = SORTS[S.sort] ? S.sort : 'default'; return !isOwned() && !SORTS[k][1] ? 'default' : k; };
+export const sortLabel = () => SORTS[sortKey()][isOwned() ? 0 : 1];
+export const PLAYED = [['all', 'All'], ['played', 'Played'], ['unplayed', 'Never played'], ['recent', 'Last 2 weeks']];
 const PAGE = 60;
 
 /* "Installed" is what is on this device, read from Steam's files, whether or not it is in the library list */
@@ -20,7 +32,38 @@ function libList() {
   const base = S.set === 'installed' ? installedIds() : S.set === 'fav' ? favs().filter(id => ids().includes(id)) : ids();
   let l = base.map(gm);
   if (S.q) l = l.filter(g => g.title.toLowerCase().includes(S.q.toLowerCase()));
-  return l;
+  if (isOwned()) {
+    const m = g => (g.own ? g.own.minutes : 0);
+    if (S.pf === 'played') l = l.filter(g => m(g) > 0);
+    else if (S.pf === 'unplayed') l = l.filter(g => g.own && !m(g));
+    else if (S.pf === 'recent') l = l.filter(g => g.own && g.own.recent > 0);
+  }
+  return sortGames(l);
+}
+
+/* Steam's own numbers decide the order. Ties fall back to the name so the list never shuffles between renders. */
+function sortGames(l) {
+  const k = sortKey(), byName = (a, b) => a.title.localeCompare(b.title);
+  if (k === 'name') return [...l].sort(byName);
+  if (!isOwned()) return l; /* library order */
+  const m = g => (g.own ? g.own.minutes : 0), last = g => (g.own ? g.own.last : 0);
+  if (k === 'most') return [...l].sort((a, b) => m(b) - m(a) || byName(a, b));
+  if (k === 'least') return [...l].sort((a, b) => m(a) - m(b) || byName(a, b));
+  return [...l].sort((a, b) => last(b) - last(a) || byName(a, b)); /* recently played */
+}
+
+/* totals over everything the account owns, not the filtered view */
+function summary() {
+  const o = acct.owned || [], mins = o.reduce((n, g) => n + g.minutes, 0), never = o.filter(g => !g.minutes).length;
+  const h = Math.round(mins / 60);
+  return `${o.length.toLocaleString('en-US')} games · ${h.toLocaleString('en-US')} h played in total · ${never.toLocaleString('en-US')} never played`;
+}
+
+/* the filter row and sort button above the grid */
+function toolbar() {
+  const owned = isOwned();
+  return `<div class="libbar">${owned ? tabs(PLAYED, S.pf, 'pf', false) : '<span></span>'}
+    ${btn(`Sort: ${sortLabel()}`, { variant: 'ghost', trail: 'ArrowDown01Icon', act: 'sort' })}</div>`;
 }
 
 /* Tile meta: Steam's own playtime when signed in. Nothing else about a game is documented data, so nothing else is shown. */
@@ -49,7 +92,7 @@ export const library = {
   load() {
     const rec = recentIds()[0];
     const inst = S.set === 'installed' ? loadApps(installedIds()) : null;
-    if (isOwned()) return [loadOwned().catch(() => {}), rec && loadApp(rec), S.game && loadApp(S.game), S.game && loadNews(S.game), inst];
+    if (isOwned()) return [loadOwned().catch(() => {}), rec && loadApp(rec), S.game && loadApp(S.game), S.game && loadNews(S.game), S.game && ownedEntry(S.game) && loadAch(S.game), inst];
     return [loadApps(ids()), S.game && loadNews(S.game), inst];
   },
   side() {
@@ -80,9 +123,11 @@ export const library = {
     const shown = l.slice(0, S.shown || PAGE);
     return `<div class="page">
       ${hero}${shelf}
-      <div class="head" style="${hero || shelf ? '' : 'margin-top:0'}"><h2 class="t2">${S.q ? `Results for “${esc(S.q)}”` : SETNAMES[S.set]}</h2></div>
+      <div class="head" style="${hero || shelf ? '' : 'margin-top:0'}"><h2 class="t2">${S.q ? `Results for “${esc(S.q)}”` : SETNAMES[S.set]}</h2>${isOwned() && S.pf !== 'all' ? `<span class="cap">${l.length.toLocaleString('en-US')} of ${ids().length.toLocaleString('en-US')}</span>` : ''}</div>
+      ${isOwned() && !S.q && S.set === 'all' && S.pf === 'all' ? `<p class="cap" style="margin:-6px 0 12px">${summary()}</p>` : ''}
+      ${ids().length > 1 ? toolbar() : ''}
       ${isOwned() || S.q || S.set !== 'all' ? '' : `<p class="cap" style="margin:-6px 0 14px">A starter library of public Steam games. ${inTauri() ? 'Sign in with Steam from the account button to see your own.' : 'Signing in needs the desktop app: run npm run app.'}</p>`}
-      ${l.length ? `<div class="grid">${shown.map(tile).join('')}</div>${l.length > shown.length ? `<div class="actions" style="justify-content:center;margin-top:24px">${btn(`Show more · ${l.length - shown.length} left`, { variant: 'raised', act: 'showmore' })}</div>` : ''}` : notice(['Nothing here', S.q ? 'No games match this search.' : S.set === 'fav' ? 'Favourite a game from its page and it will show up here.' : S.set === 'installed' ? 'Steam has no installed games on this device yet.' : 'No games yet.'])}
+      ${l.length ? `<div class="grid">${shown.map(tile).join('')}</div>${l.length > shown.length ? `<div class="actions" style="justify-content:center;margin-top:24px">${btn(`Show more · ${l.length - shown.length} left`, { variant: 'raised', act: 'showmore' })}</div>` : ''}` : notice(['Nothing here', S.q ? 'No games match this search.' : isOwned() && S.pf !== 'all' ? 'No games match this filter. Pick “All” to see everything you own.' : S.set === 'fav' ? 'Favourite a game from its page and it will show up here.' : S.set === 'installed' ? 'Steam has no installed games on this device yet.' : 'No games yet.'])}
     </div>`;
   },
 };

@@ -1,0 +1,6 @@
+{"game":{"gameName":"Test Game","gameVersion":"1","availableGameStats":{"achievements":[
+ {"name":"ACH_HIDDEN_DONE","defaultvalue":0,"displayName":"Hidden Done","hidden":1,"description":"You found it","icon":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/1/hd.jpg","icongray":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/1/hd_gray.jpg"},
+ {"name":"ACH_FIRST","defaultvalue":0,"displayName":"First Steps","hidden":0,"description":"Start the game","icon":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/1/a.jpg","icongray":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/1/a_gray.jpg"},
+ {"name":"ACH_RARE","defaultvalue":0,"displayName":"Rare One","hidden":0,"description":"Do the rare thing","icon":"https://evil.example/b.jpg","icongray":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/1/b_gray.jpg"},
+ {"name":"ACH_SECRET","defaultvalue":0,"displayName":"Secret","hidden":1,"icon":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/1/c.jpg","icongray":"https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/1/c_gray.jpg"}
+],"stats":[{"name":"kills","defaultvalue":0,"displayName":"Kills"}]}}}

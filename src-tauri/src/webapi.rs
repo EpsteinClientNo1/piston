@@ -1,4 +1,5 @@
-//! The two documented Steam Web API calls Piston makes with the signed-in person's own Web API key.
+//! The documented Steam Web API calls Piston makes with the signed-in person's own Web API key (achievements are in
+//! `achievements.rs`).
 //!
 //! * `ISteamUser/GetPlayerSummaries` for the display name and avatar.
 //! * `IPlayerService/GetOwnedGames` for the library, with Steam's own playtime and last-played times.
@@ -92,6 +93,12 @@ pub fn parse_owned(v: &Value) -> Result<Vec<Value>, ApiError> {
                     "name": g["name"].as_str().unwrap_or_default(),
                     "playtime_forever": g["playtime_forever"].as_u64().unwrap_or(0),
                     "rtime_last_played": g["rtime_last_played"].as_u64().unwrap_or(0),
+                    /* Steam leaves these out when they are zero */
+                    "playtime_2weeks": g["playtime_2weeks"].as_u64().unwrap_or(0),
+                    "playtime_windows_forever": g["playtime_windows_forever"].as_u64().unwrap_or(0),
+                    "playtime_mac_forever": g["playtime_mac_forever"].as_u64().unwrap_or(0),
+                    "playtime_linux_forever": g["playtime_linux_forever"].as_u64().unwrap_or(0),
+                    "playtime_deck_forever": g["playtime_deck_forever"].as_u64().unwrap_or(0),
                 }))
             })
             .collect());
@@ -158,6 +165,11 @@ mod tests {
         assert_eq!(g.len(), 3);
         assert_eq!(g[0]["appid"], 413150);
         assert_eq!(g[0]["playtime_forever"], 5400);
+        assert_eq!(g[0]["playtime_2weeks"], 120);
+        assert_eq!(g[0]["playtime_windows_forever"], 5000);
+        assert_eq!(g[0]["playtime_deck_forever"], 400);
+        /* absent fields are zero, not missing */
+        assert_eq!(g[2]["playtime_2weeks"], 0);
         /* only the fields the UI uses are passed on */
         assert!(g[0].get("img_icon_url").is_none());
     }
