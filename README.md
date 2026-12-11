@@ -4,6 +4,16 @@ A streamlined desktop client for Steam, built with [Tauri 2](https://tauri.app) 
 
 ## Run it
 
+**Use the desktop app for anything that needs an account.** Signing in with Steam opens Steam's login page in its own window and reads the session in Rust, which a browser tab cannot do. `npm run dev` is only a quick look at the layout with live public Steam data; in it the account menu says "Sign-in needs the desktop app".
+
+**Windows, one command** (installs Node.js, the C++ Build Tools and Rust through winget if missing, then starts the app):
+
+```powershell
+npm run setup:win
+```
+
+If it installs something it asks you to open a new terminal and run the same command again. The first build takes several minutes. WebView2 is already part of Windows 10 and 11. Not tested on a real Windows machine yet, so if it trips, the manual route is the [Tauri prerequisites](https://tauri.app/start/prerequisites/) followed by `npm install` and `npm run app`.
+
 ```sh
 npm install
 npm run app        # desktop window with hot reload (needs Rust and the Tauri prerequisites)

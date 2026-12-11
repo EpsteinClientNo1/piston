@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "app": "tauri dev",
-    "app:build": "tauri build"
+    "app:build": "tauri build",
+    "setup:win": "powershell -ExecutionPolicy Bypass -File scripts/windows.ps1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0",

@@ -157,5 +157,14 @@ check('sign out returns the starter library', (await page.locator('.grid .tile')
 
 await page.locator('[data-act=play]').first().click({ force: true }).catch(() => {});
 check('no page errors', errors.length === 0); if (errors.length) console.log(errors);
+/* plain browser (no Tauri): sign-in must say it needs the desktop app instead of failing quietly */
+{ const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx2.route(/steamstatic\.com/, r => r.fulfill({ status: 204 }));
+  const p2 = await ctx2.newPage(); await p2.goto(base); await p2.waitForTimeout(500);
+  await p2.locator('[data-act=account]').click(); await p2.waitForTimeout(300);
+  const menu = await p2.locator('.pop').innerText();
+  check('browser mode explains sign-in needs the desktop app', /needs the desktop app/i.test(menu) && !(await p2.getByRole('menuitem', { name: 'Sign in with Steam' }).count()));
+  check('browser mode library caption points to npm run app', /npm run app/.test(await p2.locator('.stage').innerText()));
+  await p2.screenshot({ path: `${out}/12-browser-signin.png` }); await ctx2.close(); }
 await browser.close(); server.close();
 process.exit(fails.length ? 1 : 0);
