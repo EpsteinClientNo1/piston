@@ -1,0 +1,11 @@
+{
+  "friendslist": {
+    "friends": [
+      { "steamid": "76561198000000001", "relationship": "friend", "friend_since": 1500000000 },
+      { "steamid": "76561198000000002", "relationship": "friend", "friend_since": 1510000000 },
+      { "steamid": "76561198000000003", "relationship": "friend", "friend_since": 1520000000 },
+      { "steamid": "76561198000000004", "relationship": "friend", "friend_since": 1530000000 },
+      { "steamid": "76561198000000005", "relationship": "friend", "friend_since": 1540000000 }
+    ]
+  }
+}

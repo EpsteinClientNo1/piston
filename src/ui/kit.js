@@ -1,6 +1,6 @@
 /* Small HTML builders shared by every view. They return strings; the shell owns the DOM. */
 import { HGI } from './icons.js';
-import { esc, money } from '../lib/util.js';
+import { esc, money, safeUrl } from '../lib/util.js';
 import { chain, pick } from '../data/art.js';
 
 export const ic = (n, s = 16) => `<svg class="eg-icon" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" aria-hidden="true">${HGI[n] || ''}</svg>`;
@@ -25,9 +25,12 @@ export const profileAvatar = p => p && p.avatar
 
 /* Initials avatar with an optional presence dot. */
 const ST = { ingame: 'var(--status-success)', online: 'var(--status-info)', away: 'var(--status-warning)' };
-export function avatar(name, h, size = 'sm', status) {
+export function avatar(name, h, size = 'sm', status, img = '') {
   const ini = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-  return `<span class="eg-avatar eg-avatar--${size}" role="img" aria-label="${esc(name)}" style="--eg-avatar-bg: color-mix(in srgb, var(--hue-${h}) 22%, var(--surface-white));">${esc(ini)}${ST[status] ? `<span class="eg-avatar__status" style="background:${ST[status]}"></span>` : ''}</span>`;
+  const dot = ST[status] ? `<span class="eg-avatar__status" style="background:${ST[status]}"></span>` : '';
+  /* a Steam avatar picture when there is one (safeUrl already ran), initials otherwise */
+  const pic = safeUrl(img);
+  return `<span class="eg-avatar eg-avatar--${size}${pic ? ' pic' : ''}" role="img" aria-label="${esc(name)}" style="--eg-avatar-bg: color-mix(in srgb, var(--hue-${h}) 22%, var(--surface-white));${pic ? `background-image:url('${pic}');background-size:cover;background-position:center;` : ''}">${pic ? '' : esc(ini)}${dot}</span>`;
 }
 
 /* Art follows the role: library capsule for covers, library hero for the game page band, header capsule elsewhere.
