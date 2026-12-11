@@ -2,6 +2,7 @@ mod account;
 mod achievements;
 mod bridge;
 mod experimental;
+mod friends;
 mod openid;
 mod steam;
 mod store;
@@ -16,6 +17,7 @@ pub fn run() {
         .manage(store::Catalogue::default())
         .manage(experimental::Gate::default())
         .manage(bridge::Bridge::new())
+        .manage(friends::Friends::default())
         .setup(|app| {
             bridge::start_watcher(app.handle().clone());
             Ok(())
@@ -38,6 +40,7 @@ pub fn run() {
             account::steam_owned_games,
             account::steam_player_names,
             achievements::steam_achievements,
+            friends::steam_friends,
             bridge::steam_bridge_status,
             bridge::steam_bridge_rescan,
             bridge::steam_bridge_open,

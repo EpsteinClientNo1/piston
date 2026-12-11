@@ -49,6 +49,7 @@ BANNED.push(
 const ALLOWED_METHODS = new Set([
   'ISteamNews/GetNewsForApp/v2',
   'ISteamUser/GetPlayerSummaries/v2',
+  'ISteamUser/GetFriendList/v1',
   'IPlayerService/GetOwnedGames/v1',
   'ISteamUserStats/GetPlayerAchievements/v1',
   'ISteamUserStats/GetSchemaForGame/v2',

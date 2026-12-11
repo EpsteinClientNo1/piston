@@ -1,0 +1,12 @@
+{
+  "response": {
+    "players": [
+      { "steamid": "76561198000000001", "personaname": "Ada", "avatarmedium": "https://avatars.steamstatic.com/ada_medium.jpg", "personastate": 1, "gameid": "1145360", "gameextrainfo": "Hades", "lastlogoff": 1796500000, "communityvisibilitystate": 3 },
+      { "steamid": "76561198000000002", "personaname": "Ben", "avatarmedium": "https://evil.example/ben.jpg", "personastate": 1, "lastlogoff": 1796400000, "communityvisibilitystate": 3 },
+      { "steamid": "76561198000000003", "personaname": "Cleo", "avatarmedium": "https://avatars.steamstatic.com/cleo_medium.jpg", "personastate": 3, "lastlogoff": 1796300000, "communityvisibilitystate": 3 },
+      { "steamid": "76561198000000004", "personaname": "Dev", "avatarmedium": "https://avatars.steamstatic.com/dev_medium.jpg", "personastate": 0, "lastlogoff": 1796000000, "communityvisibilitystate": 3 },
+      { "steamid": "76561198000000005", "personaname": "Eli", "avatarmedium": "https://avatars.steamstatic.com/eli_medium.jpg", "personastate": 2, "lastlogoff": 1796450000, "communityvisibilitystate": 3 },
+      { "steamid": "76561198000000006", "personaname": "", "personastate": 5, "communityvisibilitystate": 1 }
+    ]
+  }
+}

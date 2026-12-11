@@ -5,7 +5,7 @@ import { favs } from '../data/library.js';
 import { ids, recentIds, isOwned } from '../data/source.js';
 import { acct, loadOwned, hours, needsKey, ownedEntry, signedIn } from '../data/account.js';
 import { loadAch } from '../data/achievements.js';
-import { loadApps, loadApp, loadNews } from '../data/steam.js';
+import { loadApps, loadApp, loadNews, loadReviews, loadPlayers } from '../data/steam.js';
 import { gm } from '../data/model.js';
 import { gamePage } from './library-game.js';
 import { tileBadge, tileFab, mainButton } from '../ui/install.js';
@@ -120,8 +120,10 @@ export const library = {
   load() {
     const rec = recentIds()[0];
     const inst = S.set === 'installed' ? loadApps(installedIds()) : S.set === 'family' ? [loadApps(sharedIds()), loadOwnerNames()] : null;
-    if (isOwned()) return [loadOwned().catch(() => {}), rec && loadApp(rec), S.game && loadApp(S.game), S.game && loadNews(S.game), S.game && ownedEntry(S.game) && loadAch(S.game), inst];
-    return [loadApps(ids()), S.game && loadNews(S.game), inst];
+    /* the open game page's own data: news, the review summary and how many are playing now */
+    const page = S.game ? [loadNews(S.game), loadReviews(S.game), loadPlayers(S.game)] : [];
+    if (isOwned()) return [loadOwned().catch(() => {}), rec && loadApp(rec), S.game && loadApp(S.game), page, S.game && ownedEntry(S.game) && loadAch(S.game), inst];
+    return [loadApps(ids()), page, inst];
   },
   side() {
     const on = id => !S.game && S.set === id;
