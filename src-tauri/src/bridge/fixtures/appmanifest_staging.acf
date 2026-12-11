@@ -1,0 +1,15 @@
+"AppState"
+{
+	"appid"		"570"
+	"name"		"Dota 2"
+	"StateFlags"		"2098438"
+	"installdir"		"dota 2 beta"
+	"LastUpdated"		"1733000000"
+	"SizeOnDisk"		"35000000000"
+	"buildid"		"100"
+	"BytesToDownload"		"1000"
+	"BytesDownloaded"		"1000"
+	"BytesToStage"		"1000"
+	"BytesStaged"		"250"
+	"TargetBuildID"		"101"
+}

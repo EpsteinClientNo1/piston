@@ -1,0 +1,85 @@
+//! The only ways Piston acts on Steam: opening `steam://` links. Steam does the launching, installing and uninstalling
+//! itself, and asks the person to confirm where it wants to. Nothing else about the client is touched.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// `steam://rungameid/<id>`
+    Play,
+    /// `steam://install/<id>`: Steam shows its own install dialog
+    Install,
+    /// `steam://uninstall/<id>`: Steam shows its own confirmation
+    Uninstall,
+    /// `steam://nav/games/details/<id>`: the game's page in the Steam library
+    Details,
+    /// `steam://open/downloads`
+    Downloads,
+    /// `steam://open/main`: start Steam or bring it forward
+    Main,
+}
+
+impl Action {
+    pub fn parse(s: &str) -> Option<Action> {
+        Some(match s {
+            "play" => Action::Play,
+            "install" => Action::Install,
+            "uninstall" => Action::Uninstall,
+            "details" => Action::Details,
+            "downloads" => Action::Downloads,
+            "main" => Action::Main,
+            _ => return None,
+        })
+    }
+
+    fn needs_app(self) -> bool {
+        matches!(self, Action::Play | Action::Install | Action::Uninstall | Action::Details)
+    }
+}
+
+/// Build the link. The app id is a number or the call fails, so nothing from the UI is ever pasted into a URL as text.
+pub fn url(action: Action, appid: Option<u32>) -> Result<String, String> {
+    let id = match (action.needs_app(), appid) {
+        (true, Some(n)) if n != 0 => n,
+        (true, _) => return Err("That isn't a valid Steam app.".into()),
+        (false, _) => 0,
+    };
+    Ok(match action {
+        Action::Play => format!("steam://rungameid/{id}"),
+        Action::Install => format!("steam://install/{id}"),
+        Action::Uninstall => format!("steam://uninstall/{id}"),
+        Action::Details => format!("steam://nav/games/details/{id}"),
+        Action::Downloads => "steam://open/downloads".into(),
+        Action::Main => "steam://open/main".into(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_the_documented_links() {
+        assert_eq!(url(Action::Play, Some(1245620)).unwrap(), "steam://rungameid/1245620");
+        assert_eq!(url(Action::Install, Some(620)).unwrap(), "steam://install/620");
+        assert_eq!(url(Action::Uninstall, Some(620)).unwrap(), "steam://uninstall/620");
+        assert_eq!(url(Action::Details, Some(620)).unwrap(), "steam://nav/games/details/620");
+        assert_eq!(url(Action::Downloads, None).unwrap(), "steam://open/downloads");
+        assert_eq!(url(Action::Main, Some(5)).unwrap(), "steam://open/main", "an id is ignored where none is needed");
+    }
+
+    #[test]
+    fn an_app_action_needs_a_real_id() {
+        for a in [Action::Play, Action::Install, Action::Uninstall, Action::Details] {
+            assert!(url(a, None).is_err());
+            assert!(url(a, Some(0)).is_err());
+        }
+    }
+
+    #[test]
+    fn only_known_actions_parse() {
+        assert_eq!(Action::parse("play"), Some(Action::Play));
+        assert_eq!(Action::parse("uninstall"), Some(Action::Uninstall));
+        for bad in ["", "Play", "run", "validate", "steam://rungameid/1", "play/1", "../"] {
+            assert_eq!(Action::parse(bad), None, "{bad}");
+        }
+    }
+}
